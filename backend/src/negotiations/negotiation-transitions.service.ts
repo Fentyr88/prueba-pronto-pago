@@ -4,6 +4,7 @@ import { getCorrelationId } from '../common/correlation/correlation-context'
 import { EnvironmentVariables } from '../config/environment-variables'
 import { CreditChange, CreditLinesService } from '../credit-lines/credit-lines.service'
 import { InvoicesService } from '../invoices/invoices.service'
+import type { TreasuryEventType } from './dto/negotiation-detail.dto'
 import { INVOICES_IN_ORDER, StatusChange, StoredQuote, toStatusEvent } from './negotiations.mapper'
 
 type ChangeAuthor = Pick<StatusChange, 'actor' | 'occurredAt'>
@@ -113,6 +114,29 @@ export class NegotiationTransitionsService {
             { from: NegotiationStatus.DISBURSING, to: NegotiationStatus.DISBURSED, ...author },
             { treasuryPaymentId: negotiation.treasuryPaymentId },
         )
+    }
+
+    async failDisbursement(
+        tx: Prisma.TransactionClient,
+        negotiation: StoredQuote,
+        author: ChangeAuthor,
+    ): Promise<void> {
+        await this.changeStatus(tx, negotiation.id, {
+            from: NegotiationStatus.DISBURSING,
+            to: NegotiationStatus.DISBURSEMENT_FAILED,
+            ...author,
+        })
+    }
+
+    async recordTreasuryEvent(
+        tx: Prisma.TransactionClient,
+        negotiationId: string,
+        type: TreasuryEventType,
+        author: ChangeAuthor,
+    ): Promise<void> {
+        await tx.negotiationEvent.create({
+            data: { negotiationId, type, correlationId: getCorrelationId() ?? '', ...author },
+        })
     }
 
     private async changeStatus(

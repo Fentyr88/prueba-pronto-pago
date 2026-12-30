@@ -1,37 +1,24 @@
 import { randomUUID } from 'node:crypto'
-import { EventEmitter, once } from 'node:events'
 import { NestExpressApplication } from '@nestjs/platform-express'
 import { Prisma, PrismaClient } from '@prisma/client'
 import { seedDatabase } from '../prisma/seed-database'
 import { ClockService } from '../src/common/clock/clock.service'
-import { DisbursementsService } from '../src/disbursements/disbursements.service'
 import { TreasuryGateway } from '../src/treasury/treasury.gateway'
 import { captureOutput } from './setup/captured-output'
+import {
+    deliverMessages,
+    expireLeases,
+    PAID_ONCE,
+    pauseNextTreasuryCall,
+    readStoredState,
+    redeliver,
+    stopProcessBeforeSaving,
+} from './setup/disbursement-scenario'
 import { NegotiationsClient } from './setup/negotiations-client'
 import { pauseNextCreditChange } from './setup/paused-credit-change'
 import { runCommand } from './setup/run-command'
 import { createTestApplication } from './setup/test-application'
 import { cleanTestDatabase, waitForBlockedTransaction } from './setup/test-database'
-
-const LONG_AGO = new Date('2000-01-01T00:00:00Z')
-
-const PAID_ONCE = {
-    status: 'DISBURSED',
-    reserved: '0.00',
-    used: '12500.50',
-    invoices: ['NEGOTIATED', 'NEGOTIATED'],
-    movements: ['RESERVE', 'USE'],
-    events: ['QUOTED', 'CONFIRMED', 'DISBURSING', 'DISBURSED'],
-    attempts: ['SUCCEEDED'],
-    pendingMessages: 0,
-    payments: ['12288.00'],
-}
-
-interface PausedPayment {
-    requested: Promise<unknown>
-    resume: () => void
-    countRequests: () => number
-}
 
 describe('disbursements', () => {
     const prisma = new PrismaClient()
@@ -46,63 +33,6 @@ describe('disbursements', () => {
         const { id } = await client.quote(['INV-001', 'INV-002'])
         await client.confirm(id, { correlationId })
         return id
-    }
-
-    const deliverMessages = (): Promise<void> =>
-        app.get(DisbursementsService).processPendingMessages()
-
-    const redeliver = async (id: string): Promise<void> => {
-        const { exitCode } = await runCommand('redeliver-message', id)
-        expect(exitCode).toBe(0)
-    }
-
-    const expireLeases = async (): Promise<void> => {
-        await prisma.outboxMessage.updateMany({ data: { leaseExpiresAt: LONG_AGO } })
-        await prisma.disbursementAttempt.updateMany({ data: { leaseExpiresAt: LONG_AGO } })
-    }
-
-    const pauseNextPayment = (): PausedPayment => {
-        const progress = new EventEmitter()
-        const treasury = app.get(TreasuryGateway)
-        const pay = treasury.pay.bind(treasury)
-        const paySpy = jest.spyOn(treasury, 'pay').mockImplementationOnce(async payment => {
-            progress.emit('requested')
-            await once(progress, 'resumed')
-            return pay(payment)
-        })
-        return {
-            requested: once(progress, 'requested'),
-            resume: () => progress.emit('resumed'),
-            countRequests: () => paySpy.mock.calls.length,
-        }
-    }
-
-    const readStoredState = async (id: string): Promise<object> => {
-        const [creditLine, payments, negotiation] = await Promise.all([
-            prisma.creditLine.findUniqueOrThrow({ where: { payerId: 'P-001' } }),
-            prisma.treasuryPayment.findMany(),
-            prisma.negotiation.findUniqueOrThrow({
-                where: { id },
-                include: {
-                    invoices: { include: { invoice: true } },
-                    creditMovements: { orderBy: { id: 'asc' } },
-                    events: { orderBy: { id: 'asc' } },
-                    attempts: true,
-                    outboxMessages: { where: { processedAt: null } },
-                },
-            }),
-        ])
-        return {
-            status: negotiation.status,
-            reserved: creditLine.reservedAmount.toFixed(2),
-            used: creditLine.usedAmount.toFixed(2),
-            invoices: negotiation.invoices.map(({ invoice }) => invoice.status),
-            movements: negotiation.creditMovements.map(movement => movement.type),
-            events: negotiation.events.map(event => event.toStatus),
-            attempts: negotiation.attempts.map(attempt => attempt.outcome),
-            pendingMessages: negotiation.outboxMessages.length,
-            payments: payments.map(payment => payment.amount.toFixed(2)),
-        }
     }
 
     beforeAll(async () => {
@@ -125,11 +55,11 @@ describe('disbursements', () => {
     it('deliver_whenConfirmed_paysTheNetOnceAndUsesTheCredit', async () => {
         const id = await confirmBatch()
 
-        await deliverMessages()
+        await deliverMessages(app)
 
         const payment = await prisma.treasuryPayment.findFirstOrThrow()
         const detail = await client.read(`/${id}`)
-        expect(await readStoredState(id)).toEqual(PAID_ONCE)
+        expect(await readStoredState(prisma, id)).toEqual(PAID_ONCE)
         expect(detail.body).toMatchObject({
             status: 'DISBURSED',
             treasuryPaymentId: payment.id,
@@ -141,14 +71,14 @@ describe('disbursements', () => {
         const id = await confirmBatch(correlationId)
         const writtenLines = captureOutput()
 
-        await deliverMessages()
+        await deliverMessages(app)
 
         const events = await prisma.negotiationEvent.findMany({
             where: { negotiationId: id, actor: 'SYSTEM' },
             orderBy: { id: 'asc' },
         })
         const movement = await prisma.creditMovement.findFirstOrThrow({ where: { type: 'USE' } })
-        const completedLog = writtenLines.find(line => line.includes('disbursement_completed'))
+        const paymentLog = writtenLines.find(line => line.includes('payment_requested'))
         expect(
             events.map(event => [event.fromStatus, event.toStatus, event.correlationId]),
         ).toEqual([
@@ -156,7 +86,7 @@ describe('disbursements', () => {
             ['DISBURSING', 'DISBURSED', correlationId],
         ])
         expect(movement).toMatchObject({ actor: 'SYSTEM', correlationId })
-        expect(JSON.parse(completedLog ?? '{}')).toMatchObject({
+        expect(JSON.parse(paymentLog ?? '{}')).toMatchObject({
             correlationId,
             message: { negotiationId: id },
         })
@@ -164,36 +94,36 @@ describe('disbursements', () => {
 
     it('deliver_whenMessageIsRepeatedAfterPaying_changesNothing', async () => {
         const id = await confirmBatch()
-        await deliverMessages()
+        await deliverMessages(app)
 
         await redeliver(id)
-        await deliverMessages()
+        await deliverMessages(app)
 
-        expect(await readStoredState(id)).toEqual(PAID_ONCE)
+        expect(await readStoredState(prisma, id)).toEqual(PAID_ONCE)
     })
 
     it('deliver_whenMessageIsRepeatedWhilePaying_requestsOnePayment', async () => {
         const id = await confirmBatch()
-        const payment = pauseNextPayment()
+        const payment = pauseNextTreasuryCall(app, 'pay')
 
-        const firstDelivery = deliverMessages()
+        const firstDelivery = deliverMessages(app)
         await payment.requested
         await redeliver(id)
-        await deliverMessages()
+        await deliverMessages(app)
         payment.resume()
         await firstDelivery
 
         expect(payment.countRequests()).toBe(1)
-        expect(await readStoredState(id)).toEqual(PAID_ONCE)
+        expect(await readStoredState(prisma, id)).toEqual(PAID_ONCE)
     })
 
     it('deliver_whenTreasuryIsCalled_hasSavedTheAttemptAndHoldsNoLocks', async () => {
         const id = await confirmBatch()
-        const payment = pauseNextPayment()
+        const payment = pauseNextTreasuryCall(app, 'pay')
 
-        const delivery = deliverMessages()
+        const delivery = deliverMessages(app)
         await payment.requested
-        const stateDuringPayment = await readStoredState(id)
+        const stateDuringPayment = await readStoredState(prisma, id)
         const unlockedRows = await prisma.$queryRaw<unknown[]>`
             SELECT n.id FROM negotiation n
             JOIN outbox_message m ON m.negotiation_id = n.id
@@ -215,33 +145,41 @@ describe('disbursements', () => {
         const pay = treasury.pay.bind(treasury)
         const paySpy = jest.spyOn(treasury, 'pay').mockImplementationOnce(async payment => {
             await (hasPaid ? pay(payment) : Promise.resolve())
-            throw new Error('process stopped')
+            throw new Error('connection lost')
         })
+        stopProcessBeforeSaving(app, 'recordPayment')
         const lookUpSpy = jest.spyOn(treasury, 'findPaymentId')
 
-        await deliverMessages()
-        await expireLeases()
-        await deliverMessages()
+        await deliverMessages(app)
+        await expireLeases(prisma)
+        await deliverMessages(app)
 
         expect(lookUpSpy).toHaveBeenCalledTimes(1)
         expect(paySpy).toHaveBeenCalledTimes(hasPaid ? 1 : 2)
-        expect(await readStoredState(id)).toEqual(PAID_ONCE)
+        const lookupEvent = hasPaid ? 'LOOKUP_PAID' : 'LOOKUP_NOT_PAID'
+        expect(await readStoredState(prisma, id)).toEqual({
+            ...PAID_ONCE,
+            events: ['QUOTED', 'CONFIRMED', 'DISBURSING', lookupEvent, 'DISBURSED'],
+        })
     })
 
     it('deliver_whenTheFirstProcessOutlivesItsLease_recordsOnePayment', async () => {
         const id = await confirmBatch()
-        const payment = pauseNextPayment()
+        const payment = pauseNextTreasuryCall(app, 'pay')
         const writtenLines = captureOutput()
 
-        const slowDelivery = deliverMessages()
+        const slowDelivery = deliverMessages(app)
         await payment.requested
-        await expireLeases()
-        await deliverMessages()
+        await expireLeases(prisma)
+        await deliverMessages(app)
         payment.resume()
         await slowDelivery
 
         expect(writtenLines.filter(line => line.includes('disbursement_interrupted'))).toEqual([])
-        expect(await readStoredState(id)).toEqual(PAID_ONCE)
+        expect(await readStoredState(prisma, id)).toEqual({
+            ...PAID_ONCE,
+            events: ['QUOTED', 'CONFIRMED', 'DISBURSING', 'LOOKUP_NOT_PAID', 'DISBURSED'],
+        })
     })
 
     it('deliver_whenACancellationIsInProgress_doesNotPay', async () => {
@@ -250,13 +188,13 @@ describe('disbursements', () => {
 
         const pendingCancellation = client.cancel(id)
         await release.applied
-        const delivery = deliverMessages()
+        const delivery = deliverMessages(app)
         await waitForBlockedTransaction(prisma)
         release.resume()
         const [cancellation] = await Promise.all([pendingCancellation, delivery])
 
         expect(cancellation.status).toBe(200)
-        expect(await readStoredState(id)).toMatchObject({
+        expect(await readStoredState(prisma, id)).toMatchObject({
             status: 'CANCELLED',
             reserved: '0.00',
             used: '0.00',
@@ -268,9 +206,9 @@ describe('disbursements', () => {
 
     it('cancel_whenPaymentStartedOrFinished_isRejected', async () => {
         const id = await confirmBatch()
-        const payment = pauseNextPayment()
+        const payment = pauseNextTreasuryCall(app, 'pay')
 
-        const delivery = deliverMessages()
+        const delivery = deliverMessages(app)
         await payment.requested
         const whilePaying = await client.cancel(id)
         payment.resume()
@@ -281,7 +219,7 @@ describe('disbursements', () => {
             expect(response.status).toBe(409)
             expect(response.body).toMatchObject({ code: 'NEGOTIATION_NOT_CANCELLABLE' })
         }
-        expect(await readStoredState(id)).toEqual(PAID_ONCE)
+        expect(await readStoredState(prisma, id)).toEqual(PAID_ONCE)
     })
 
     it.each([
@@ -293,14 +231,14 @@ describe('disbursements', () => {
 
         for (const day of daysWithoutPayment) {
             setBusinessTime(`${day}T23:59:00-05:00`)
-            await deliverMessages()
+            await deliverMessages(app)
         }
-        const stateBefore = await readStoredState(id)
+        const stateBefore = await readStoredState(prisma, id)
         setBusinessTime('2026-03-10T00:00:00-05:00')
-        await deliverMessages()
+        await deliverMessages(app)
 
         expect(stateBefore).toMatchObject({ status: 'CONFIRMED', attempts: [], payments: [] })
-        expect(await readStoredState(id)).toMatchObject({ status: 'DISBURSED' })
+        expect(await readStoredState(prisma, id)).toMatchObject({ status: 'DISBURSED' })
     })
 
     it('deliver_whenTheConfiguredDelayHasNotPassed_doesNotPay', async () => {
@@ -311,14 +249,17 @@ describe('disbursements', () => {
         const confirmedAt = Date.now()
         await (await NegotiationsClient.create(delayedApp, prisma)).confirm(id)
 
-        await deliverMessages()
+        await deliverMessages(app)
 
         const { availableAt } = await prisma.outboxMessage.findFirstOrThrow()
         const delaySeconds = (availableAt.getTime() - confirmedAt) / 1000
         await delayedApp.close()
         expect(delaySeconds).toBeGreaterThanOrEqual(60)
         expect(delaySeconds).toBeLessThan(65)
-        expect(await readStoredState(id)).toMatchObject({ status: 'CONFIRMED', payments: [] })
+        expect(await readStoredState(prisma, id)).toMatchObject({
+            status: 'CONFIRMED',
+            payments: [],
+        })
     })
 
     it('pay_whenReferenceIsRepeated_returnsTheOriginalOrRejectsAnotherAmount', async () => {
@@ -337,7 +278,7 @@ describe('disbursements', () => {
 
     it('listPayments_whenANegotiationHasTwoPayments_fails', async () => {
         const id = await confirmBatch()
-        await deliverMessages()
+        await deliverMessages(app)
 
         const single = await runCommand('list-payments')
         await prisma.treasuryPayment.create({

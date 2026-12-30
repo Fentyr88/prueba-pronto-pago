@@ -32,6 +32,11 @@ describe('validateEnvironment', () => {
             RATE_LIMIT_READS_PER_MINUTE: 600,
             RATE_LIMIT_LOGIN_PER_MINUTE: 10,
             TRUST_PROXY_HOPS: 0,
+            DISBURSEMENT_DELAY_SECONDS: 15,
+            DISBURSEMENT_RETRY_SECONDS: 5,
+            TREASURY_MODE: 'OK',
+            TREASURY_TRANSIENT_FAILURES: 2,
+            TREASURY_TIMEOUT_SECONDS: 5,
         })
     })
 
@@ -61,6 +66,10 @@ describe('validateEnvironment', () => {
         ['RATE_LIMIT_READS_PER_MINUTE', 'many'],
         ['RATE_LIMIT_LOGIN_PER_MINUTE', '-7'],
         ['TRUST_PROXY_HOPS', '-1'],
+        ['DISBURSEMENT_RETRY_SECONDS', '-1'],
+        ['TREASURY_MODE', 'ALWAYS_FAILS'],
+        ['TREASURY_TRANSIENT_FAILURES', '-1'],
+        ['TREASURY_TIMEOUT_SECONDS', '11'],
         ['PORT', '70000'],
         ['PORT', '30a0'],
         ['DATABASE_CONNECTION_LIMIT', '-7'],

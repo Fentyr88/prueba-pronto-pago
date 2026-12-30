@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer'
-import { IsInt, Matches, Max, Min, MinLength, Validate } from 'class-validator'
+import { IsIn, IsInt, Matches, Max, Min, MinLength, Validate } from 'class-validator'
 import { BusinessClockStartConstraint } from './business-clock-start.constraint'
 import { DatabaseUrlConstraint } from './database-url.constraint'
 
@@ -13,6 +13,15 @@ const MIN_JWT_SECRET_LENGTH = 32
 const MAX_REQUESTS_PER_MINUTE = 100_000
 const MAX_PROXY_HOPS = 10
 const MAX_DISBURSEMENT_DELAY_SECONDS = 3_600
+const MAX_DISBURSEMENT_RETRY_SECONDS = 600
+const MAX_TREASURY_TIMEOUT_SECONDS = 10
+const MAX_TREASURY_TRANSIENT_FAILURES = 10
+const TREASURY_MODES = [
+    'OK',
+    'TRANSIENT_ERROR',
+    'TIMEOUT_AFTER_SUCCESS',
+    'PERMANENT_REJECTION',
+] as const
 
 const ToInteger = (): PropertyDecorator =>
     Transform(({ value }: { value: unknown }) =>
@@ -72,4 +81,16 @@ export class EnvironmentVariables {
 
     @IsIntegerBetween(0, MAX_DISBURSEMENT_DELAY_SECONDS)
     DISBURSEMENT_DELAY_SECONDS: number = 15
+
+    @IsIntegerBetween(0, MAX_DISBURSEMENT_RETRY_SECONDS)
+    DISBURSEMENT_RETRY_SECONDS: number = 5
+
+    @IsIn(TREASURY_MODES, { message: `$property must be one of: ${TREASURY_MODES.join(', ')}` })
+    TREASURY_MODE: (typeof TREASURY_MODES)[number] = 'OK'
+
+    @IsIntegerBetween(0, MAX_TREASURY_TRANSIENT_FAILURES)
+    TREASURY_TRANSIENT_FAILURES: number = 2
+
+    @IsIntegerBetween(1, MAX_TREASURY_TIMEOUT_SECONDS)
+    TREASURY_TIMEOUT_SECONDS: number = 5
 }
