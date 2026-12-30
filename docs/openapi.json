@@ -131,6 +131,142 @@
                     "health"
                 ]
             }
+        },
+        "/api/invoices": {
+            "get": {
+                "operationId": "InvoicesController_listInvoices",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "required": false,
+                        "in": "query",
+                        "schema": {
+                            "minimum": 1,
+                            "maximum": 100000,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "pageSize",
+                        "required": false,
+                        "in": "query",
+                        "schema": {
+                            "minimum": 1,
+                            "maximum": 50,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InvoicePage"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "List the invoices of the supplier with their eligibility",
+                "tags": [
+                    "invoices"
+                ]
+            }
+        },
+        "/api/credit-lines/{payerId}": {
+            "get": {
+                "operationId": "CreditLinesController_getCreditLine",
+                "parameters": [
+                    {
+                        "name": "payerId",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "pattern": "^P-\\d{3,10}$",
+                            "example": "P-001",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CreditLineResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "CREDIT_LINE_NOT_FOUND",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Get the credit line of a payer",
+                "tags": [
+                    "credit-lines"
+                ]
+            }
         }
     },
     "info": {
@@ -269,6 +405,7 @@
                             "UNAUTHENTICATED",
                             "INVALID_CREDENTIALS",
                             "FORBIDDEN",
+                            "CREDIT_LINE_NOT_FOUND",
                             "ROUTE_NOT_FOUND",
                             "CONFLICT",
                             "PAYLOAD_TOO_LARGE",
@@ -326,6 +463,119 @@
                 },
                 "required": [
                     "status"
+                ]
+            },
+            "InvoiceSummary": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "example": "INV-001"
+                    },
+                    "payerId": {
+                        "type": "string",
+                        "example": "P-001"
+                    },
+                    "amount": {
+                        "type": "string",
+                        "example": "10000.00"
+                    },
+                    "dueDate": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-04-16"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "AVAILABLE",
+                            "BLOCKED",
+                            "NEGOTIATED"
+                        ]
+                    },
+                    "isEligible": {
+                        "type": "boolean"
+                    },
+                    "ineligibilityReason": {
+                        "type": "string",
+                        "enum": [
+                            "INVOICE_BLOCKED",
+                            "INVOICE_ALREADY_NEGOTIATED",
+                            "INVOICE_IN_ACTIVE_NEGOTIATION",
+                            "AMOUNT_BELOW_MINIMUM",
+                            "TERM_TOO_SHORT",
+                            "TERM_TOO_LONG",
+                            "NET_NOT_POSITIVE"
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "payerId",
+                    "amount",
+                    "dueDate",
+                    "status",
+                    "isEligible",
+                    "ineligibilityReason"
+                ]
+            },
+            "InvoicePage": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/InvoiceSummary"
+                        }
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "pageSize": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "items",
+                    "page",
+                    "pageSize",
+                    "total"
+                ]
+            },
+            "CreditLineResponse": {
+                "type": "object",
+                "properties": {
+                    "payerId": {
+                        "type": "string",
+                        "example": "P-001"
+                    },
+                    "limitAmount": {
+                        "type": "string",
+                        "example": "50000.00"
+                    },
+                    "reservedAmount": {
+                        "type": "string",
+                        "example": "12500.50"
+                    },
+                    "usedAmount": {
+                        "type": "string",
+                        "example": "0.00"
+                    },
+                    "availableAmount": {
+                        "type": "string",
+                        "example": "37499.50"
+                    }
+                },
+                "required": [
+                    "payerId",
+                    "limitAmount",
+                    "reservedAmount",
+                    "usedAmount",
+                    "availableAmount"
                 ]
             }
         }

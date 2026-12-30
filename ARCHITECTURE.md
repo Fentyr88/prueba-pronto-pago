@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 4.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles y el cálculo (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 5.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo y las consultas de facturas y cupo (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -19,7 +19,7 @@ PostgreSQL 17 con Prisma. Las reglas críticas están en la base, para que se cu
 
 ### API (base implementada)
 
-Un monolito modular con NestJS. Por ahora publica las rutas de salud y de ingreso.
+Un monolito modular con NestJS. Por ahora publica las rutas de salud, ingreso, facturas y cupo.
 
 | Pieza | Qué garantiza |
 |---|---|
@@ -35,14 +35,22 @@ Un monolito modular con NestJS. Por ahora publica las rutas de salud y de ingres
 
 ### Cálculo (implementado)
 
-Funciones puras en `backend/src/pricing/`: reciben la fecha, los festivos y la tabla de tasas, y no consultan la base. Así la lista de facturas y la cotización usarán la misma cuenta.
+Funciones puras en `backend/src/pricing/`: reciben la fecha, los festivos y la tabla de tasas, y no consultan la base. La lista de facturas ya usa esta cuenta, y la cotización usará la misma.
 
 | Tema | Cómo se resuelve |
 |---|---|
 | Dinero | Decimal exacto. El descuento y la comisión se redondean una vez por factura, con mitad hacia arriba, y los totales suman esos valores |
 | Fechas | El día se toma en Bogotá, sin importar la zona horaria del servidor. El plazo cuenta días calendario |
 
-_Pendiente: rutas de negocio, worker, tesorería simulada y frontend._
+### Facturas y cupo (implementado)
+
+| Tema | Cómo se resuelve |
+|---|---|
+| Elegibilidad | Función pura en `backend/src/invoices/` que devuelve el primer motivo que aplica. La cotización usará la misma |
+| Datos ajenos | El proveedor sale del token y va dentro de cada consulta. Un pagador ajeno responde el mismo 404 que uno inexistente |
+| Disponible | Límite − reservado − utilizado, calculado en el backend con decimal exacto |
+
+_Pendiente: rutas de negociación, worker, tesorería simulada y frontend._
 
 ## 2. Decisiones
 

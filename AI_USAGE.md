@@ -306,6 +306,58 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 5. Facturas con elegibilidad y cupo (2026-12-30)
+
+### Lista de facturas del proveedor y consulta del cupo
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 5 de workflow.md. Antes de planear, lee backend-nestjs.md y sigue sus reglas.
+
+  - Dos rutas de consulta: la lista de facturas del proveedor con su elegibilidad (RF-01) y el cupo del pagador (RF-07).
+  - Usa los cálculos de la fase 3 y el reloj de negocio.
+  - No adelantes cotización, confirmación ni idempotencia.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - Cada factura no elegible muestre un solo motivo, el primero que aplique en el orden de business-rules.md §3.
+  - Con la fecha 2026-03-02: INV-005 dé plazo corto, INV-006 plazo largo, INV-007 ya negociada e INV-013 bloqueada.
+  - Una factura de 99.99 no sea elegible y una de 100.00 sí.
+  - Un proveedor vea solo sus facturas, y el operador no use esa ruta.
+  - El cupo muestre límite, reservado, utilizado y disponible. Si el pagador no existe o el proveedor no tiene facturas con él, la respuesta sea el mismo 404.
+  - El dinero viaje como texto con dos decimales, y la lista sea paginada.
+  - README, OpenAPI y la colección de Postman queden al día.
+
+  Al final agrega la fase 5 en AI_USAGE.md, con el formato de la fase 4 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** que el proveedor vea qué facturas puede adelantar, el motivo de las que no puede, y cuánto cupo queda disponible (RF-01 y RF-07). Le di a la IA las reglas de elegibilidad de `business-rules.md` y el cálculo de la fase 3, y aprobé su plan antes de que escribiera código.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Elegibilidad | Función pura que devuelve el primer motivo que aplica, o ninguno |
+  | Facturas | `GET /api/invoices`, paginada y solo para proveedores |
+  | Cupo | `GET /api/credit-lines/:payerId`, para los dos roles |
+  | Documentación | OpenAPI, README y una carpeta de Postman |
+  | Pruebas | 11 casos unitarios en una tabla y 8 e2e nuevas. En total, 87 y 87. La colección de Postman pasó con Newman, 25 de 25 comprobaciones |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Cupo de un pagador ajeno | Pedí el mismo 404 que para uno inexistente | Si respondieran distinto, un proveedor podría averiguar qué pagadores existen |
+
+- **Cómo lo verifiqué:**
+  - Ejecuté manualmente las pruebas de la fase y revisé su resultado.
+  - Ejecuté la colección de Postman y revisé las respuestas de facturas y cupo, con casos de éxito y de error.
+  - Revisé el código de la elegibilidad y de las dos rutas, y sus pruebas.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |

@@ -102,9 +102,20 @@ curl -i http://localhost:3000/api/auth/login \
 
 Responde `200` con `accessToken`, que dura 30 minutos, y con el correo, el rol y el proveedor del usuario. Las demás rutas lo reciben en la cabecera `Authorization: Bearer TOKEN`.
 
+Con el token de un proveedor se consultan sus facturas y el cupo del pagador:
+
+```bash
+curl -H "Authorization: Bearer TOKEN" "http://localhost:3000/api/invoices?page=1&pageSize=20"
+curl -H "Authorization: Bearer TOKEN" http://localhost:3000/api/credit-lines/P-001
+```
+
+Cada factura indica si es elegible y, si no lo es, un solo motivo en `ineligibilityReason`. El cupo trae límite, reservado, utilizado y disponible. El dinero viaja como texto con dos decimales.
+
 La colección [early-payment.postman_collection.json](docs/requests/early-payment.postman_collection.json) se importa en Postman. Su variable `baseUrl` apunta a `http://localhost:3000/api`.
 
 Antes de usar la carpeta de ingreso, cree en Postman la variable **global** `seedUserPassword` con la contraseña de los usuarios de prueba. Cada ingreso guarda su token en otra global: `supplier1Token`, `supplier2Token` u `operatorToken`. Las globales no se exportan con la colección. No guarde como ejemplo la respuesta de un ingreso correcto: el token quedaría en el archivo.
+
+La carpeta `Facturas y cupo` usa esos tokens, así que ejecute antes la de ingreso. Los motivos que comprueba suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
 
 ## Pruebas
 
@@ -145,6 +156,8 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 22 | Límite de solicitudes | Por minuto: 300 escrituras y 600 consultas por usuario, sumando todas las rutas, y 10 ingresos por IP, contando también los correctos | El enunciado no lo pide, pero sin límite se podrían probar contraseñas sin freno |
 | 23 | Cambio de rol | Se aplica al vencer el token, en 30 minutos como máximo | El rol viaja en el token, así no se consulta la base en cada solicitud |
 | 24 | Ruta sin rol declarado | Responde 403 a todos los usuarios | Si alguien olvida declararlo, la ruta queda cerrada, no abierta |
+| 25 | Lista de facturas | Incluye las no elegibles, con su motivo, ordenadas por identificador. 20 por página, máximo 50 | RF-01 pide el motivo, y el proveedor necesita saber por qué no puede usar una factura |
+| 26 | Elegibilidad en la lista | Se calcula al consultar, con la fecha valor de ese momento | El plazo cambia cada día: una factura elegible hoy puede no serlo mañana |
 
 ## Limitaciones
 
