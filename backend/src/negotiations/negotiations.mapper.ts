@@ -11,6 +11,8 @@ import { NegotiationDetail } from './dto/negotiation-detail.dto'
 import { NegotiationSummary } from './dto/negotiation-page.dto'
 import { QuoteResponse } from './dto/quote-response.dto'
 
+export const SYSTEM_ACTOR = 'SYSTEM'
+
 export const INVOICES_IN_ORDER = {
     invoices: { orderBy: { invoiceId: 'asc' } },
 } satisfies Prisma.NegotiationInclude
@@ -61,6 +63,7 @@ export const toNegotiationDetail = (
     now: Date,
 ): NegotiationDetail => ({
     ...toQuoteResponse(negotiation, now),
+    treasuryPaymentId: negotiation.treasuryPaymentId,
     events: negotiation.events.map(event => ({
         type: event.type,
         fromStatus: event.fromStatus,

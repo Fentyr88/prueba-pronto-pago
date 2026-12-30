@@ -17,6 +17,8 @@
         "test:e2e": "pnpm -r run test:e2e",
         "db:setup": "pnpm --filter backend run db:setup",
         "db:reset": "pnpm --filter backend run db:reset",
+        "outbox:redeliver": "pnpm --filter backend run outbox:redeliver",
+        "payments:list": "pnpm --filter backend run payments:list",
         "openapi:generate": "pnpm --filter backend run openapi:generate"
     },
     "devDependencies": {

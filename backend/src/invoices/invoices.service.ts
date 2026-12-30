@@ -180,10 +180,7 @@ export class InvoicesService {
         })
     }
 
-    private async findValueDate(
-        client: Prisma.TransactionClient,
-        instant: Date,
-    ): Promise<CalendarDate> {
+    async findValueDate(client: Prisma.TransactionClient, instant: Date): Promise<CalendarDate> {
         const holidays = await client.holiday.findMany()
         return getValueDate(
             toBusinessDate(instant),

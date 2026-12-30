@@ -6,7 +6,6 @@ import { ClockService } from '../common/clock/clock.service'
 import { DomainError } from '../common/errors/domain-error'
 import { IdempotencyService } from '../common/idempotency/idempotency.service'
 import { IdempotentRequest } from '../common/idempotency/idempotent.decorator'
-import { CreditLinesService } from '../credit-lines/credit-lines.service'
 import {
     EligibleInvoice,
     EvaluatedInvoice,
@@ -17,9 +16,9 @@ import { CalendarDate, getQuoteExpiry } from '../pricing/business-date'
 import { calculatePricingTotals, PricingTotals } from '../pricing/invoice-pricing'
 import { NegotiationStatusResponse } from './dto/negotiation-status.dto'
 import { QuoteResponse } from './dto/quote-response.dto'
+import { NegotiationTransitionsService } from './negotiation-transitions.service'
 import {
     INVOICES_IN_ORDER,
-    StatusChange,
     StoredQuote,
     toQuoteResponse,
     toStatusEvent,
@@ -93,7 +92,7 @@ export class NegotiationsService {
     constructor(
         private readonly idempotencyService: IdempotencyService,
         private readonly invoicesService: InvoicesService,
-        private readonly creditLinesService: CreditLinesService,
+        private readonly transitionsService: NegotiationTransitionsService,
         private readonly clock: ClockService,
     ) {}
 
@@ -134,7 +133,10 @@ export class NegotiationsService {
         id: string,
     ): Promise<NegotiationStatusResponse> {
         return this.idempotencyService.execute(supplier.id, request, async tx => {
-            const quote = await this.lockNegotiation(tx, supplier.supplierId, id)
+            const quote = await this.transitionsService.lock(tx, {
+                id,
+                supplierId: supplier.supplierId,
+            })
             if (!quote) {
                 return new DomainError('NEGOTIATION_NOT_FOUND')
             }
@@ -152,34 +154,21 @@ export class NegotiationsService {
         id: string,
     ): Promise<NegotiationStatusResponse> {
         return this.idempotencyService.execute(supplier.id, request, async tx => {
-            const negotiation = await this.lockNegotiation(tx, supplier.supplierId, id)
+            const negotiation = await this.transitionsService.lock(tx, {
+                id,
+                supplierId: supplier.supplierId,
+            })
             if (!negotiation) {
                 return new DomainError('NEGOTIATION_NOT_FOUND')
             }
             if (negotiation.status !== NegotiationStatus.CONFIRMED) {
                 return new DomainError('NEGOTIATION_NOT_CANCELLABLE')
             }
-            await this.releaseNegotiation(tx, negotiation, {
-                from: NegotiationStatus.CONFIRMED,
-                to: NegotiationStatus.CANCELLED,
+            await this.transitionsService.cancel(tx, negotiation, {
                 actor: supplier.id,
                 occurredAt: this.clock.now(),
             })
             return { id, status: NegotiationStatus.CANCELLED }
-        })
-    }
-
-    private async lockNegotiation(
-        tx: Prisma.TransactionClient,
-        supplierId: string,
-        id: string,
-    ): Promise<StoredQuote | null> {
-        await tx.$queryRaw`
-            SELECT id FROM negotiation WHERE id = ${id}::uuid AND supplier_id = ${supplierId}
-            FOR NO KEY UPDATE`
-        return tx.negotiation.findUnique({
-            where: { id, supplierId },
-            include: INVOICES_IN_ORDER,
         })
     }
 
@@ -194,65 +183,11 @@ export class NegotiationsService {
         if (rejections.length > 0) {
             return createIneligibleError(rejections)
         }
-        const hasCredit = await this.creditLinesService.reserve(tx, {
-            payerId: quote.payerId,
-            negotiationId: quote.id,
-            amount: quote.totalAmount,
+        const hasCredit = await this.transitionsService.confirm(tx, quote, {
             actor,
             occurredAt: confirmedAt,
         })
-        if (!hasCredit) {
-            return new DomainError('INSUFFICIENT_CREDIT')
-        }
-
-        await this.changeStatus(
-            tx,
-            quote.id,
-            {
-                from: NegotiationStatus.QUOTED,
-                to: NegotiationStatus.CONFIRMED,
-                actor,
-                occurredAt: confirmedAt,
-            },
-            { reservedAt: confirmedAt },
-        )
-        return undefined
-    }
-
-    private async releaseNegotiation(
-        tx: Prisma.TransactionClient,
-        { id, payerId, totalAmount, invoices }: StoredQuote,
-        change: StatusChange,
-    ): Promise<void> {
-        const { actor, occurredAt } = change
-        await this.invoicesService.lockInvoices(
-            tx,
-            invoices.map(invoice => invoice.invoiceId),
-        )
-        await this.creditLinesService.release(tx, {
-            payerId,
-            negotiationId: id,
-            amount: totalAmount,
-            actor,
-            occurredAt,
-        })
-        await this.changeStatus(tx, id, change, { releasedAt: occurredAt })
-    }
-
-    private async changeStatus(
-        tx: Prisma.TransactionClient,
-        id: string,
-        change: StatusChange,
-        invoiceDates: { reservedAt: Date } | { releasedAt: Date },
-    ): Promise<void> {
-        await tx.negotiation.update({
-            where: { id, status: change.from },
-            data: {
-                status: change.to,
-                invoices: { updateMany: { where: {}, data: invoiceDates } },
-                events: { create: toStatusEvent(change) },
-            },
-        })
+        return hasCredit ? undefined : new DomainError('INSUFFICIENT_CREDIT')
     }
 
     private async storeQuote(

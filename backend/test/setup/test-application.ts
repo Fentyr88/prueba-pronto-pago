@@ -6,6 +6,7 @@ import { AppModule } from '../../src/app.module'
 import { configureApp } from '../../src/app.setup'
 import { EnvironmentVariables } from '../../src/config/environment-variables'
 import { validateEnvironment } from '../../src/config/env.validation'
+import { DisbursementPoller } from '../../src/disbursements/disbursement-poller'
 
 export const TEST_JWT_SECRET = randomBytes(48).toString('base64url')
 
@@ -21,6 +22,7 @@ const TEST_ENVIRONMENT = {
     RATE_LIMIT_READS_PER_MINUTE: '1000',
     RATE_LIMIT_LOGIN_PER_MINUTE: '1000',
     TRUST_PROXY_HOPS: '0',
+    DISBURSEMENT_DELAY_SECONDS: '0',
 }
 
 interface TestApplicationOptions {
@@ -40,6 +42,8 @@ export const createTestApplication = async ({
     const testingModule = await Test.createTestingModule({ imports: [AppModule], controllers })
         .overrideProvider(EnvironmentVariables)
         .useValue(configuration)
+        .overrideProvider(DisbursementPoller)
+        .useValue({})
         .compile()
     const app = testingModule.createNestApplication<NestExpressApplication>({ bodyParser: false })
 

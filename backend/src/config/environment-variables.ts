@@ -12,6 +12,7 @@ const MAX_CONNECT_TIMEOUT_SECONDS = 60
 const MIN_JWT_SECRET_LENGTH = 32
 const MAX_REQUESTS_PER_MINUTE = 100_000
 const MAX_PROXY_HOPS = 10
+const MAX_DISBURSEMENT_DELAY_SECONDS = 3_600
 
 const ToInteger = (): PropertyDecorator =>
     Transform(({ value }: { value: unknown }) =>
@@ -68,4 +69,7 @@ export class EnvironmentVariables {
 
     @IsIntegerBetween(0, MAX_PROXY_HOPS)
     TRUST_PROXY_HOPS: number = 0
+
+    @IsIntegerBetween(0, MAX_DISBURSEMENT_DELAY_SECONDS)
+    DISBURSEMENT_DELAY_SECONDS: number = 15
 }

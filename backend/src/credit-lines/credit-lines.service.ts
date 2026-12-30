@@ -62,11 +62,28 @@ export class CreditLinesService {
     }
 
     async release(tx: Prisma.TransactionClient, change: CreditChange): Promise<void> {
+        await this.takeFromReserved(tx, CreditMovementType.RELEASE, change)
+    }
+
+    async use(tx: Prisma.TransactionClient, change: CreditChange): Promise<void> {
+        await this.takeFromReserved(tx, CreditMovementType.USE, change)
+    }
+
+    private async takeFromReserved(
+        tx: Prisma.TransactionClient,
+        type: CreditMovementType,
+        change: CreditChange,
+    ): Promise<void> {
+        const { payerId, amount } = change
+        const usedIncrement = type === CreditMovementType.USE ? amount : 0
         const { reservedAmount, usedAmount } = await tx.creditLine.update({
-            where: { payerId: change.payerId },
-            data: { reservedAmount: { decrement: change.amount } },
+            where: { payerId },
+            data: {
+                reservedAmount: { decrement: amount },
+                usedAmount: { increment: usedIncrement },
+            },
         })
-        await this.recordMovement(tx, CreditMovementType.RELEASE, {
+        await this.recordMovement(tx, type, {
             ...change,
             reservedAfter: reservedAmount,
             usedAfter: usedAmount,

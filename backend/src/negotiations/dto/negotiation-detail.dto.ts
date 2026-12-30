@@ -23,6 +23,9 @@ export class TimelineEvent {
 }
 
 export class NegotiationDetail extends QuoteResponse {
+    @ApiProperty({ type: String, format: 'uuid', nullable: true })
+    treasuryPaymentId!: string | null
+
     @ApiProperty({ type: [TimelineEvent] })
     events!: TimelineEvent[]
 }

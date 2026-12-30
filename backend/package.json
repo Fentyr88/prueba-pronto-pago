@@ -12,6 +12,8 @@
         "test:e2e": "jest --config jest.e2e.config.mjs --runInBand",
         "db:setup": "prisma migrate deploy && prisma db seed",
         "db:reset": "prisma migrate reset --force --skip-generate",
+        "outbox:redeliver": "tsx src/commands/redeliver-message.ts",
+        "payments:list": "tsx src/commands/list-payments.ts",
         "openapi:generate": "pnpm run build && node dist/openapi/generate-openapi.js"
     },
     "dependencies": {

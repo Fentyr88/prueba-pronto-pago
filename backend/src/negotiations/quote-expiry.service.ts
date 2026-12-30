@@ -3,17 +3,17 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { NegotiationStatus, Prisma } from '@prisma/client'
 import { ClockService } from '../common/clock/clock.service'
 import { runWithCorrelationId } from '../common/correlation/correlation-context'
+import { PeriodicTask, startPeriodicTask } from '../common/periodic-task'
 import { PrismaService, TRANSACTION_LIMITS } from '../prisma/prisma.service'
-import { toStatusEvent } from './negotiations.mapper'
+import { SYSTEM_ACTOR, toStatusEvent } from './negotiations.mapper'
 
 const EXPIRY_INTERVAL_MILLISECONDS = 60 * 1000
 const MAX_QUOTES_PER_RUN = 500
-const SYSTEM_ACTOR = 'SYSTEM'
 
 @Injectable()
 export class QuoteExpiryService implements OnModuleInit, OnModuleDestroy {
     private readonly logger = new Logger(QuoteExpiryService.name)
-    private timer?: NodeJS.Timeout
+    private task?: PeriodicTask
 
     constructor(
         private readonly prisma: PrismaService,
@@ -21,16 +21,16 @@ export class QuoteExpiryService implements OnModuleInit, OnModuleDestroy {
     ) {}
 
     onModuleInit(): void {
-        this.timer = setInterval(() => {
-            this.expireOverdueQuotes().catch((error: unknown) => {
-                const errorName = error instanceof Error ? error.name : 'UnknownError'
-                this.logger.error({ event: 'quote_expiry_failed', errorName })
-            })
-        }, EXPIRY_INTERVAL_MILLISECONDS)
+        this.task = startPeriodicTask({
+            intervalMilliseconds: EXPIRY_INTERVAL_MILLISECONDS,
+            failureEvent: 'quote_expiry_failed',
+            logger: this.logger,
+            run: () => this.expireOverdueQuotes(),
+        })
     }
 
-    onModuleDestroy(): void {
-        clearInterval(this.timer)
+    async onModuleDestroy(): Promise<void> {
+        await this.task?.stop()
     }
 
     async expireOverdueQuotes(): Promise<void> {

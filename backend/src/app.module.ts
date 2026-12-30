@@ -4,6 +4,7 @@ import { ClockModule } from './common/clock/clock.module'
 import { IdempotencyModule } from './common/idempotency/idempotency.module'
 import { ConfigModule } from './config/config.module'
 import { CreditLinesModule } from './credit-lines/credit-lines.module'
+import { DisbursementsModule } from './disbursements/disbursements.module'
 import { HealthModule } from './health/health.module'
 import { InvoicesModule } from './invoices/invoices.module'
 import { NegotiationsModule } from './negotiations/negotiations.module'
@@ -20,6 +21,7 @@ import { PrismaModule } from './prisma/prisma.module'
         InvoicesModule,
         CreditLinesModule,
         NegotiationsModule,
+        DisbursementsModule,
     ],
 })
 export class AppModule {}

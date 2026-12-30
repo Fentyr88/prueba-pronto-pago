@@ -15,9 +15,10 @@ describe('POST /api/negotiations/:id/confirm', () => {
     let client: NegotiationsClient
 
     const readReservations = async (): Promise<object> => {
-        const [creditLine, movements, invoices, confirmed] = await Promise.all([
+        const [creditLine, movements, messages, invoices, confirmed] = await Promise.all([
             prisma.creditLine.findUniqueOrThrow({ where: { payerId: 'P-001' } }),
             prisma.creditMovement.count(),
+            prisma.outboxMessage.count(),
             prisma.negotiationInvoice.findMany({
                 where: { reservedAt: { not: null } },
                 orderBy: { invoiceId: 'asc' },
@@ -27,12 +28,19 @@ describe('POST /api/negotiations/:id/confirm', () => {
         return {
             reserved: creditLine.reservedAmount.toFixed(2),
             movements,
+            messages,
             invoices: invoices.map(invoice => invoice.invoiceId),
             confirmed,
         }
     }
 
-    const NOTHING_RESERVED = { reserved: '0.00', movements: 0, invoices: [], confirmed: 0 }
+    const NOTHING_RESERVED = {
+        reserved: '0.00',
+        movements: 0,
+        messages: 0,
+        invoices: [],
+        confirmed: 0,
+    }
 
     beforeAll(async () => {
         app = await createTestApplication()
@@ -67,6 +75,7 @@ describe('POST /api/negotiations/:id/confirm', () => {
         expect(await readReservations()).toEqual({
             reserved: '12500.50',
             movements: 1,
+            messages: 1,
             invoices: ['INV-001', 'INV-002'],
             confirmed: 1,
         })
@@ -114,6 +123,7 @@ describe('POST /api/negotiations/:id/confirm', () => {
         expect(await readReservations()).toEqual({
             reserved: '30000.00',
             movements: 1,
+            messages: 1,
             invoices: [winner],
             confirmed: 1,
         })
@@ -141,6 +151,7 @@ describe('POST /api/negotiations/:id/confirm', () => {
         expect(await readReservations()).toEqual({
             reserved: '10000.00',
             movements: 1,
+            messages: 1,
             invoices: ['INV-001'],
             confirmed: 1,
         })
@@ -166,6 +177,7 @@ describe('POST /api/negotiations/:id/confirm', () => {
         expect(await readReservations()).toEqual({
             reserved: '12500.50',
             movements: 1,
+            messages: 1,
             invoices: ['INV-001', 'INV-002'],
             confirmed: 1,
         })
