@@ -1,0 +1,83 @@
+services:
+    database:
+        image: postgres:17.12-bookworm
+        user: postgres
+        environment:
+            POSTGRES_USER: early_payment
+            POSTGRES_DB: early_payment
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define it in .env}
+        volumes:
+            - database-data:/var/lib/postgresql/data
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'early_payment']
+            interval: 2s
+            timeout: 3s
+            retries: 30
+
+    setup:
+        build:
+            context: .
+            dockerfile: backend/Dockerfile
+            target: setup
+        init: true
+        environment:
+            DATABASE_URL: &database-url postgresql://early_payment:${POSTGRES_PASSWORD}@database:5432/early_payment?schema=public
+            SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:?define it in .env}
+        depends_on:
+            database:
+                condition: service_healthy
+
+    api:
+        build:
+            context: .
+            dockerfile: backend/Dockerfile
+            target: api
+        init: true
+        stop_grace_period: 30s
+        environment:
+            DATABASE_URL: *database-url
+            BUSINESS_CLOCK_START: ${BUSINESS_CLOCK_START:?define it in .env}
+            CORS_ORIGIN: http://localhost:4200
+            JWT_SECRET: ${JWT_SECRET:?define it in .env}
+            PORT: 3000
+            DATABASE_CONNECTION_LIMIT:
+            DATABASE_POOL_TIMEOUT_SECONDS:
+            DATABASE_CONNECT_TIMEOUT_SECONDS:
+            RATE_LIMIT_WRITES_PER_MINUTE:
+            RATE_LIMIT_READS_PER_MINUTE:
+            RATE_LIMIT_LOGIN_PER_MINUTE:
+            DISBURSEMENT_DELAY_SECONDS:
+            DISBURSEMENT_RETRY_SECONDS:
+            TREASURY_MODE:
+            TREASURY_TRANSIENT_FAILURES:
+            TREASURY_TIMEOUT_SECONDS:
+            STUCK_NEGOTIATION_MINUTES:
+        ports:
+            - 127.0.0.1:3000:3000
+        healthcheck:
+            test:
+                - CMD
+                - node
+                - -e
+                - "fetch('http://127.0.0.1:3000/api/health').then(answer => process.exit(answer.ok ? 0 : 1), () => process.exit(1))"
+            interval: 3s
+            timeout: 5s
+            retries: 20
+        depends_on:
+            database:
+                condition: service_healthy
+            setup:
+                condition: service_completed_successfully
+
+    frontend:
+        build:
+            context: .
+            dockerfile: frontend/Dockerfile
+        ports:
+            - 127.0.0.1:4200:8080
+        depends_on:
+            api:
+                condition: service_healthy
+
+volumes:
+    database-data:
