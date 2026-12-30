@@ -358,6 +358,59 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 6. Idempotencia (2026-12-30)
+
+### Módulo para repetir escrituras sin duplicar efectos
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 6 de workflow.md. Antes de planear, lee backend-nestjs.md y business-rules.md §7, y sigue sus reglas.
+
+  - Un módulo de idempotencia que usarán cotizar, confirmar, cancelar, reintentar y cerrar.
+  - No adelantes ninguna de esas operaciones: pruébalo con una ruta que exista solo en las pruebas.
+  - La clave, la operación y la respuesta se guardan en una misma transacción de la base, sin bloqueos en memoria.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - Sin clave responda 400 IDEMPOTENCY_KEY_REQUIRED, y con una clave que no sea UUID, 400 VALIDATION_FAILED.
+  - Misma clave y mismo contenido devuelva la misma respuesta, sin efectos nuevos, también con 20 solicitudes en paralelo.
+  - Misma clave con otro contenido, o en otra operación, responda 422 IDEMPOTENCY_KEY_REUSED sin efectos.
+  - La misma clave usada por dos usuarios no se mezcle.
+  - Una solicitud idéntica que espera demasiado responda 409 REQUEST_IN_PROGRESS.
+  - Un rechazo de negocio se guarde y se repita igual. Un 400, 401, 403, 404, 413, 429 o 5xx no se guarde.
+  - Si algo falla antes de terminar, no quede ni la clave ni el cambio, y se pueda reintentar con la misma clave.
+  - Las claves duren 24 horas en hora real, y una tarea periódica borre solo las vencidas.
+
+  Al final agrega la fase 6 en AI_USAGE.md, con el formato de la fase 5 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** tener probada la pieza que evita efectos duplicados antes de crear las escrituras que la usarán (RN-18, ES-03 y ES-04). La IA partió de `business-rules.md` §7 y de un plan que aprobé.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Clave y contenido | Un decorador que exige la clave y calcula el hash de la solicitud |
+  | Transacción | Un servicio que guarda la clave, el cambio y la respuesta juntos, o nada |
+  | Limpieza | Una tarea que cada hora borra solo las claves vencidas |
+  | Pruebas | 8 e2e nuevas, con 10 casos. En total, 87 unitarias y 97 e2e |
+  | Errores puestos a propósito | Sin comparar el contenido falló 1 prueba, y con la operación fuera de la transacción fallaron 3 |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Transacción única | Pedí guardar la clave, la operación y la respuesta juntas, sin bloqueos en memoria | Si algo falla, no queda una sin la otra, y funciona con varias instancias |
+  | Claves vencidas | Pedí que una tarea periódica las borre en esta fase | Así la tabla no crece sin límite |
+
+- **Cómo lo verifiqué:**
+  - Ejecuté manualmente las pruebas de la fase y revisé su resultado.
+  - Revisé el código del módulo de idempotencia y sus pruebas.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |

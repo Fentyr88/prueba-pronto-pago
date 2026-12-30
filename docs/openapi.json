@@ -402,13 +402,16 @@
                         "type": "string",
                         "enum": [
                             "VALIDATION_FAILED",
+                            "IDEMPOTENCY_KEY_REQUIRED",
                             "UNAUTHENTICATED",
                             "INVALID_CREDENTIALS",
                             "FORBIDDEN",
                             "CREDIT_LINE_NOT_FOUND",
                             "ROUTE_NOT_FOUND",
                             "CONFLICT",
+                            "REQUEST_IN_PROGRESS",
                             "PAYLOAD_TOO_LARGE",
+                            "IDEMPOTENCY_KEY_REUSED",
                             "TOO_MANY_REQUESTS",
                             "INTERNAL_ERROR",
                             "SERVICE_UNAVAILABLE"

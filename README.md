@@ -158,6 +158,8 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 24 | Ruta sin rol declarado | Responde 403 a todos los usuarios | Si alguien olvida declararlo, la ruta queda cerrada, no abierta |
 | 25 | Lista de facturas | Incluye las no elegibles, con su motivo, ordenadas por identificador. 20 por página, máximo 50 | RF-01 pide el motivo, y el proveedor necesita saber por qué no puede usar una factura |
 | 26 | Elegibilidad en la lista | Se calcula al consultar, con la fecha valor de ese momento | El plazo cambia cada día: una factura elegible hoy puede no serlo mañana |
+| 27 | Solicitudes idénticas a la vez | La segunda espera a la primera hasta 2 segundos y recibe la misma respuesta. Si no termina, recibe 409 `REQUEST_IN_PROGRESS` y puede repetir con la misma clave | El enunciado pide distinguir una solicitud idéntica en proceso |
+| 28 | Rechazo repetido | Conserva estado, código, mensaje y detalle. La correlación y la hora son las de cada solicitud | Así se encuentra cada solicitud en los logs |
 
 ## Limitaciones
 

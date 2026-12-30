@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 5.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo y las consultas de facturas y cupo (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 6.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, y la idempotencia (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -49,6 +49,18 @@ Funciones puras en `backend/src/pricing/`: reciben la fecha, los festivos y la t
 | Elegibilidad | Función pura en `backend/src/invoices/` que devuelve el primer motivo que aplica. La cotización usará la misma |
 | Datos ajenos | El proveedor sale del token y va dentro de cada consulta. Un pagador ajeno responde el mismo 404 que uno inexistente |
 | Disponible | Límite − reservado − utilizado, calculado en el backend con decimal exacto |
+
+### Idempotencia (implementada)
+
+Un módulo que usarán todas las escrituras de negocio. Aún no hay ninguna publicada: se prueba con rutas que existen solo en las pruebas.
+
+| Tema | Cómo se resuelve |
+|---|---|
+| Una sola transacción | Guarda la clave, ejecuta la operación y guarda la respuesta. Si algo falla, no queda nada y se reintenta con la misma clave |
+| Contenido | SHA-256 de método, ruta y contenido, sin importar el orden de las facturas. Si no coincide, `IDEMPOTENCY_KEY_REUSED` |
+| Solicitudes en paralelo | PostgreSQL hace esperar a las repetidas, con un máximo de 2 segundos. Funciona con varias instancias |
+| Rechazos de negocio | Se guardan los 409 y 422. Los demás errores no |
+| Vigencia | 24 horas en hora real. Cada hora se borran las vencidas |
 
 _Pendiente: rutas de negociación, worker, tesorería simulada y frontend._
 
