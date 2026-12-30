@@ -1,0 +1,9 @@
+if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "gitleaks is not installed, so the commit was stopped." >&2
+    echo "Windows: winget install Gitleaks.Gitleaks | macOS: brew install gitleaks" >&2
+    echo "Other systems: https://github.com/gitleaks/gitleaks#installing" >&2
+    exit 1
+fi
+
+gitleaks git --pre-commit --staged --redact --no-banner
+pnpm exec lint-staged

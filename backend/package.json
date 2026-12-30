@@ -1,0 +1,27 @@
+{
+    "name": "backend",
+    "version": "0.0.0",
+    "private": true,
+    "scripts": {
+        "postinstall": "prisma generate",
+        "build": "tsc -p tsconfig.build.json",
+        "lint": "tsc --noEmit && eslint . --max-warnings 0",
+        "test": "jest",
+        "test:e2e": "jest --config jest.e2e.config.mjs --runInBand",
+        "db:setup": "prisma migrate deploy && prisma db seed",
+        "db:reset": "prisma migrate reset --force --skip-generate"
+    },
+    "dependencies": {
+        "@prisma/client": "6.19.3"
+    },
+    "devDependencies": {
+        "@types/jest": "30.0.0",
+        "@types/node": "22.20.8",
+        "globals": "17.15.1",
+        "jest": "30.5.2",
+        "prisma": "6.19.3",
+        "ts-jest": "29.4.16",
+        "tsx": "4.23.16",
+        "typescript": "5.9.3"
+    }
+}

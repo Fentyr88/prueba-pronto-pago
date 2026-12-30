@@ -1,0 +1,32 @@
+{
+    "name": "prueba-pronto-pago",
+    "version": "0.0.0",
+    "private": true,
+    "packageManager": "pnpm@12.4.2",
+    "engines": {
+        "node": ">=22.20.0 <23"
+    },
+    "scripts": {
+        "prepare": "husky",
+        "build": "pnpm -r run build",
+        "lint": "pnpm -r run lint",
+        "format:check": "prettier --check .",
+        "test": "pnpm -r run test",
+        "test:e2e": "pnpm -r run test:e2e",
+        "db:setup": "pnpm --filter backend run db:setup",
+        "db:reset": "pnpm --filter backend run db:reset"
+    },
+    "devDependencies": {
+        "@commitlint/cli": "21.3.0",
+        "@commitlint/config-conventional": "21.3.0",
+        "@eslint/js": "9.39.5",
+        "eslint": "9.39.5",
+        "eslint-config-prettier": "10.2.0",
+        "eslint-plugin-sonarjs": "4.2.3",
+        "husky": "9.1.7",
+        "lint-staged": "16.4.0",
+        "prettier": "3.10.3",
+        "typescript": "5.9.3",
+        "typescript-eslint": "8.79.0"
+    }
+}

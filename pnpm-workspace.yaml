@@ -1,0 +1,12 @@
+packages:
+    - backend
+
+engineStrict: true
+savePrefix: ''
+
+allowBuilds:
+    '@parcel/watcher': false
+    '@prisma/client': false
+    '@prisma/engines': true
+    esbuild: true
+    prisma: true
