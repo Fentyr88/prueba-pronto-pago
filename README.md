@@ -47,6 +47,10 @@ Requisitos: Node.js 22.20.0, pnpm 12, PostgreSQL 17 en ejecución y [gitleaks](h
    | `RATE_LIMIT_LOGIN_PER_MINUTE` | Opcional. Intentos de ingreso por minuto desde una IP; si está vacío, 10 |
    | `TRUST_PROXY_HOPS` | Opcional. Balanceadores que hay delante de la API; si está vacío, 0 |
    | `DISBURSEMENT_DELAY_SECONDS` | Opcional. Segundos entre confirmar y pagar, durante los que se puede cancelar, de 0 a 3600; si está vacío, 15 |
+   | `DISBURSEMENT_RETRY_SECONDS` | Opcional. Primera espera después de una falla de tesorería, de 0 a 600; se duplica en cada una. Si está vacío, 5 |
+   | `TREASURY_MODE` | Opcional. Cómo responde la tesorería simulada: `OK`, `TRANSIENT_ERROR`, `TIMEOUT_AFTER_SUCCESS` o `PERMANENT_REJECTION`; si está vacío, `OK` |
+   | `TREASURY_TRANSIENT_FAILURES` | Opcional. Fallas de cada negociación antes de pagar en el modo `TRANSIENT_ERROR`, de 0 a 10; si está vacío, 2 |
+   | `TREASURY_TIMEOUT_SECONDS` | Opcional. Segundos que se espera cada respuesta de tesorería, de 1 a 10; si está vacío, 5 |
 
    Para cargar los datos bastan las dos primeras. La API no arranca si falta una variable obligatoria o si alguna es inválida: el error dice cuál, sin mostrar su valor.
 
@@ -138,6 +142,8 @@ Responde `202` con el estado `CONFIRMED`: el cupo y las facturas quedan reservad
 
 El pago sale solo, unos 15 segundos después: la negociación pasa a `DISBURSED` y el detalle muestra el identificador del pago en `treasuryPaymentId`.
 
+Si tesorería falla o no responde, se intenta hasta 3 veces, y antes de cada reintento se consulta si el pago ya se hizo. La línea de tiempo muestra cada falla y cada consulta. Si no se logra pagar, termina en `DISBURSEMENT_FAILED`, con el cupo y las facturas reservados.
+
 Antes de que empiece el pago, el proveedor puede cancelarla. El cupo y las facturas quedan libres para otra cotización:
 
 ```bash
@@ -157,9 +163,17 @@ La colección [early-payment.postman_collection.json](docs/requests/early-paymen
 
 Antes de usar la carpeta de ingreso, cree en Postman la variable **global** `seedUserPassword` con la contraseña de los usuarios de prueba. Cada ingreso guarda su token en otra global: `supplier1Token`, `supplier2Token` u `operatorToken`. Las globales no se exportan con la colección. No guarde como ejemplo la respuesta de un ingreso correcto: el token quedaría en el archivo.
 
-Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay una por escenario: de `ES-01` a `ES-05`, `ES-09`, `ES-11` y `ES-12`, por ahora. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
+Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay una por escenario: de `ES-01` a `ES-09`, `ES-11` y `ES-12`, por ahora. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
 
 - `ES-01` espera hasta que el pago termina, unos 20 segundos.
+- `ES-06`, `ES-07` y `ES-08` cambian la respuesta de tesorería. Antes de la primera, ejecute `pnpm db:reset` para tener cupo. Antes de cada una, reinicie la API con su modo en `TREASURY_MODE` y repita la carpeta de ingreso. Cada una espera el resultado, menos de un minuto. Al final, vuelva a `OK`.
+
+  | Carpeta | `TREASURY_MODE` | Termina en |
+  |---|---|---|
+  | `ES-06` | `TRANSIENT_ERROR`, con 2 fallas | `DISBURSED`, al tercer intento |
+  | `ES-07` | `TIMEOUT_AFTER_SUCCESS` | `DISBURSED`, después de consultar |
+  | `ES-08` | `PERMANENT_REJECTION` | `DISBURSEMENT_FAILED`, con el cupo reservado |
+
 - `ES-09` usa la negociación pagada en `ES-01`. Entre sus dos solicitudes, ejecute `pnpm outbox:redeliver` con el identificador que muestra la primera, y al final `pnpm payments:list`.
 - `ES-01`, `ES-03` y `ES-05` usan facturas y cupo. Para repetirlas, ejecute antes `pnpm db:reset`. Si ejecuta `ES-05` sola después de reiniciar los datos, el disponible queda en 20000.00.
 - `ES-11` incluye el token alterado. El vencido se comprueba en las pruebas e2e, porque la colección no guarda tokens.
@@ -215,8 +229,12 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 33 | Cotización vencida que aún se ve `QUOTED` | Una tarea las pasa a `EXPIRED` cada minuto. Mientras tanto, el detalle la muestra con 0 segundos restantes | Consultar no cambia datos, y confirmarla ya se rechaza |
 | 34 | Quién hizo cada cambio | La línea de tiempo muestra el identificador del usuario, o `SYSTEM` si fue una tarea, y no el correo | Un proveedor no necesita conocer el correo de un operador |
 | 35 | Lista de negociaciones | De la más reciente a la más antigua, sin facturas ni línea de tiempo: están en el detalle. 20 por página, máximo 50 | Lo más reciente es lo que el proveedor suele buscar |
-| 36 | API apagada durante un pago | Al volver, espera hasta 30 segundos, consulta a tesorería y paga solo si no hay pago. Si ese día no es hábil, lo hace el siguiente día hábil | No se sabe si el pago alcanzó a salir |
+| 36 | API apagada durante un pago | Al volver, espera hasta 30 segundos, consulta a tesorería y paga solo si no hay pago, con el mismo número de intento. Si ese día no es hábil, consulta y deja el pago para el siguiente día hábil | No se sabe si el pago alcanzó a salir. Consultar no mueve dinero |
 | 37 | Mensaje de pago repetido | Si el pago está en curso o terminado, no hace nada | La entrega es al menos una vez: puede haber repetidos |
+| 38 | Consulta sin respuesta | No se paga: se espera y se consulta otra vez. A la tercera sin respuesta, o si ya van 3 intentos, termina en `DISBURSEMENT_FAILED` | Sin un límite quedaría en `DISBURSING` para siempre. El operador empezará por otra consulta |
+| 39 | Error inesperado al pagar | Se trata como resultado desconocido, igual que una falta de respuesta | No se sabe si el pago alcanzó a salir |
+| 40 | Resultado de cada intento | Un intento sin respuesta queda `UNKNOWN` aunque la consulta encuentre el pago. La línea de tiempo muestra cómo se resolvió | El registro dice lo que se supo en ese momento |
+| 41 | Fallas simuladas | `TRANSIENT_ERROR` cuenta sus fallas en memoria: al reiniciar la API empieza de nuevo. Los intentos están en la base y no se pierden | Representa un sistema externo |
 
 ## Limitaciones
 

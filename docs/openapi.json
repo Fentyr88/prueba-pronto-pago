@@ -1293,7 +1293,22 @@
                 "properties": {
                     "type": {
                         "type": "string",
-                        "example": "CONFIRMED"
+                        "enum": [
+                            "QUOTED",
+                            "CONFIRMED",
+                            "DISBURSING",
+                            "DISBURSED",
+                            "DISBURSEMENT_FAILED",
+                            "CANCELLED",
+                            "CLOSED",
+                            "EXPIRED",
+                            "PAYMENT_TRANSIENT_ERROR",
+                            "PAYMENT_REJECTED",
+                            "PAYMENT_RESULT_UNKNOWN",
+                            "LOOKUP_PAID",
+                            "LOOKUP_NOT_PAID",
+                            "LOOKUP_UNANSWERED"
+                        ]
                     },
                     "fromStatus": {
                         "type": "string",

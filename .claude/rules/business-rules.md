@@ -140,8 +140,8 @@ Money is `numeric(14,2)`, rates `numeric(6,4)`, instants `timestamptz`, due and 
 | `negotiation_invoice` | negotiation, invoice, stored pricing, `reserved_at`, `released_at`. **Partial unique index** on `invoice_id WHERE reserved_at IS NOT NULL AND released_at IS NULL` |
 | `negotiation_event` | append-only timeline: type, from, to, actor, correlation, `occurred_at` (business), `recorded_at` (real) |
 | `idempotency_record` | PK `(actor_id, idempotency_key)`, request hash, response status and body, expiry |
-| `outbox_message` | negotiation, available at, processed at, lease expiry, correlation |
-| `disbursement_attempt` | negotiation, cycle, number, outcome, lease expiry. Unique `(negotiation, cycle, number)` and one open attempt per negotiation |
+| `outbox_message` | negotiation, available at, processed at, lease expiry, correlation, `pay_on` (business date from which it may pay, null if any) |
+| `disbursement_attempt` | negotiation, cycle, number, outcome, lease expiry, unanswered lookups. Unique `(negotiation, cycle, number)` and one open attempt per negotiation |
 | `treasury_payment` | owned by the simulator: payment id, reference **unique**, amount, executed at |
 
 - Triggers reject `UPDATE`, `DELETE`, and `TRUNCATE` on `credit_movement` and `negotiation_event`,
@@ -198,9 +198,16 @@ Applies to quote, confirm, cancel, retry, and close. Key: a UUID in `Idempotency
 | Paid, or lookup says executed | `DISBURSED` |
 | Transient error, lookup says not executed | Retry with exponential delay, up to 3 attempts per cycle |
 | Permanent rejection | `DISBURSEMENT_FAILED`, no retry |
-| Timeout | Record the unknown result, wait, look up, then decide |
+| Timeout or unexpected error | Record the unknown result, wait, look up, then decide |
+| Lookup not answered | Never pay. Wait and look up again; the third one in the same attempt is `DISBURSEMENT_FAILED` |
 | Attempts used up | One last lookup; not executed or still unknown is `DISBURSEMENT_FAILED` |
 
+- Every treasury call has a time limit, `TREASURY_TIMEOUT_SECONDS`. A lookup and a payment fit in one
+  lease.
+- The wait starts at `DISBURSEMENT_RETRY_SECONDS` and doubles. Repeating a message does not shorten it.
+- Only the holder of the current lease of the attempt records a result. A lookup takes the lease too.
+- On a non-business day, a lookup that finds no payment stores the next business day in `pay_on` and
+  opens no attempt.
 - A delivery that finds an open attempt with an expired lease takes over that same attempt, so a
   restart does not use one of the 3 attempts.
 - A message that finds an open attempt with a valid lease stays pending until that lease expires.

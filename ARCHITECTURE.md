@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 10.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento y el pago con la tesorería en modo OK (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 11.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento y el pago con sus reintentos (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -95,14 +95,28 @@ Todo ocurre en una transacción, siempre en el mismo orden: clave, negociación,
 | Tarea y confirmación a la vez | La tarea salta las negociaciones bloqueadas. Una confirmación en curso termina, y la tarea ya no la toca |
 | Varias instancias | Cada una puede tener su tarea: el mismo salto evita que tomen la misma cotización |
 
-### Pago (implementado en modo OK)
+### Pago (implementado)
 
 Primero se anota, después se paga. Si ya hay una anotación, se consulta antes de pagar.
 
 1. **Confirmar** guarda el mensaje de pago en su misma transacción.
-2. **Tomar el mensaje:** cada 2 segundos y solo en día hábil, un proceso dentro de NestJS busca mensajes cuya fecha valor ya llegó. En una transacción corta pasa la negociación a `DISBURSING` y guarda el intento, reservado por 30 segundos.
-3. **Llamar a tesorería**, sin transacción abierta. Un intento nuevo paga; uno que ya existía consulta primero.
-4. **Guardar el resultado** en otra transacción: cupo utilizado, facturas `NEGOTIATED`, negociación `DISBURSED` y mensaje procesado.
+2. **Tomar el mensaje:** cada 2 segundos, un proceso dentro de NestJS busca mensajes cuya fecha valor ya llegó. Un pago nuevo solo se toma en día hábil; uno que ya empezó, cualquier día, para consultarlo. En una transacción corta pasa la negociación a `DISBURSING` y guarda el intento, reservado por 30 segundos.
+3. **Llamar a tesorería**, sin transacción abierta y con un tiempo máximo. El primer intento paga; si ya hubo alguno, consulta primero.
+4. **Guardar el resultado** en otra transacción, que también decide qué sigue. Si se pagó: cupo utilizado, facturas `NEGOTIATED`, negociación `DISBURSED` y mensaje procesado.
+
+Qué se hace con cada respuesta de tesorería:
+
+| Respuesta | Qué se guarda | Qué sigue |
+|---|---|---|
+| Pagado | Intento `SUCCEEDED` | `DISBURSED` |
+| Error temporal | Intento `TRANSIENT_ERROR` y evento | Esperar y consultar |
+| Rechazo definitivo | Intento `PERMANENT_REJECTION` y evento | `DISBURSEMENT_FAILED`, sin reintento |
+| Sin respuesta, o un error inesperado | Intento `UNKNOWN` y evento | Esperar y consultar |
+| Consulta: hay pago | Evento | `DISBURSED`, sin pagar otra vez |
+| Consulta: no hay pago | Evento | Pagar en el siguiente intento, o en el mismo si quedó interrumpido. Con 3 intentos usados, `DISBURSEMENT_FAILED` |
+| Consulta: sin respuesta | Evento y una consulta fallida más | Esperar y consultar otra vez, sin pagar. A la tercera, o con 3 intentos usados, `DISBURSEMENT_FAILED` |
+
+En `DISBURSEMENT_FAILED` el cupo y las facturas siguen reservados.
 
 Si la API se apaga:
 
@@ -111,21 +125,25 @@ Si la API se apaga:
 | Antes de terminar la confirmación | Nada, ni la clave | El cliente repite con la misma clave |
 | Confirmada, sin tomar el mensaje | `CONFIRMED` y mensaje pendiente | Se paga normalmente |
 | Mientras toma el mensaje | Igual que antes: la transacción se deshace | Se toma otra vez |
-| Intento guardado, sin llamar a tesorería | `DISBURSING` e intento abierto | Vence la reserva, consulta, no hay pago y paga |
+| Intento guardado, sin llamar a tesorería | `DISBURSING` e intento abierto | Vence la reserva, consulta, no hay pago y paga con el mismo número de intento |
 | Tesorería pagó, sin guardar el resultado | Lo mismo, y el pago en tesorería | Vence la reserva, consulta, lo encuentra y pasa a `DISBURSED` sin pagar |
 | Mientras guarda el resultado | Igual que el caso anterior | Igual que el caso anterior |
+| Mientras espera para reintentar | Intento cerrado y hora del siguiente paso | Consulta al llegar esa hora, sin perder la cuenta de intentos |
+| Durante una consulta | Lo mismo, con el intento reservado | Vence la reserva y consulta otra vez |
 | Resultado guardado | `DISBURSED` | Un mensaje repetido no cambia nada |
 
 | Tema | Cómo se resuelve |
 |---|---|
-| Mensaje repetido durante un pago | Queda en espera hasta que venza la reserva del intento. No se da por procesado: si el primer proceso cae, ese mensaje retoma el pago |
-| Proceso lento | Si su reserva vence y otro toma el pago, la referencia es la misma: tesorería devuelve el pago original, y solo uno guarda el resultado |
+| Espera entre intentos | 5, 10 y 20 segundos, configurable. Está en el mensaje, y repetirlo no la acorta |
+| Día no hábil | Se consulta una vez y se guarda la fecha del siguiente día hábil, sin gastar un intento |
+| Mensaje repetido durante un pago o una consulta | Queda en espera hasta que venza la reserva del intento. No se da por procesado: si el primer proceso cae, ese mensaje retoma el pago |
+| Proceso lento | Si su reserva vence y otro toma el pago, la referencia es la misma: tesorería devuelve el pago original. Solo guarda el resultado quien tiene la reserva vigente |
 | Cancelar y pagar a la vez | Los dos bloquean la negociación. El segundo ve el estado que dejó el primero |
 | Orden de bloqueo | Clave, mensaje, negociación, facturas y cupo, en todas las transacciones |
 | Hora | La espera y las reservas usan hora real. La fecha valor y el día hábil usan el reloj de negocio |
 | Correlación | El mensaje lleva la de la confirmación, que llega a eventos, movimiento y logs |
 
-_Pendiente: otros modos de tesorería, reintentos y resultado desconocido (fase 11), operador (fase 12) y frontend._
+_Pendiente: operador (fase 12) y frontend._
 
 ## 2. Decisiones
 
@@ -301,6 +319,7 @@ _Pendiente, fase 18: escalabilidad, métricas y alarmas concretas._
 | Falla | Respuesta de la solución |
 |---|---|
 | Tesorería paga y la respuesta se pierde | Resultado desconocido; se consulta por referencia antes de reintentar |
+| Tesorería no responde ni al consultar | No se paga. Tras 3 consultas, `DISBURSEMENT_FAILED` con el cupo reservado, para que decida el operador |
 | El proceso cae durante un pago | El mensaje se entrega otra vez y primero se consulta |
 | El mensaje llega dos veces | El estado y la referencia única impiden otro pago |
 | Dos confirmaciones compiten por el cupo | El `UPDATE` condicional acepta una; la otra recibe `INSUFFICIENT_CREDIT` |

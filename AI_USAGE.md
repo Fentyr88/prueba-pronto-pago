@@ -647,6 +647,68 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 11. Reintentos y resultado desconocido (2026-12-30)
+
+### Reintentar sin pagar dos veces, y no pagar sin saber el resultado
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 11 de workflow.md. Antes de planear, lee backend-nestjs.md, business-rules.md, secciones 5 y 9, y la sección 4.3 del enunciado, y sigue sus reglas.
+
+  - Los otros tres modos de tesorería: TRANSIENT_ERROR, TIMEOUT_AFTER_SUCCESS y PERMANENT_REJECTION, elegidos con TREASURY_MODE y TREASURY_TRANSIENT_FAILURES.
+  - Los reintentos con espera creciente y configurable, el resultado desconocido y el paso a DISBURSEMENT_FAILED.
+  - Extiende el proceso de pago que ya existe, con sus mismos bloqueos y su mismo orden.
+  - No adelantes las rutas del operador: listar, reintentar y cerrar son de la fase 12.
+  - Muéstrame un plan corto y espera mi aprobación. Incluye una tabla con cada respuesta de tesorería, qué se guarda y qué se hace después.
+
+  Termina cuando:
+  - ES-06: con dos fallas temporales, termine en DISBURSED al tercer intento, con un solo pago.
+  - ES-07: si tesorería paga pero no responde, termine en DISBURSED con un solo pago, y la línea de tiempo muestre el resultado desconocido, la consulta y cómo se resolvió.
+  - ES-08, primera parte: un rechazo definitivo termine en DISBURSEMENT_FAILED con un solo intento, y el cupo y las facturas sigan reservados.
+  - Con tres fallas temporales se haga una última consulta: si no hay pago, termine en DISBURSEMENT_FAILED.
+  - Si la consulta tampoco responde, nunca se pague sin saber el resultado.
+  - Toda llamada a tesorería tenga un tiempo máximo.
+  - Si la API se apaga en medio de un reintento o de un resultado desconocido, al volver se pague una sola vez y no se pierda la cuenta de intentos.
+  - Consultar se pueda cualquier día. Pagar, solo en día hábil, y esperar al siguiente no gaste un intento.
+  - Cada prueba de concurrencia o de falla deje de pasar si se quita la protección que comprueba.
+  - .env.example, README, OpenAPI y la colección de Postman queden al día, con ES-06, ES-07 y ES-08.
+
+  Al final agrega la fase 11 en AI_USAGE.md, con el formato de la fase 10 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** que una falla de tesorería, una respuesta perdida o una caída terminen en un solo pago o en `DISBURSEMENT_FAILED`, nunca en dos pagos (RN-16, RN-17, ES-06, ES-07 y la primera parte de ES-08). Pedí que el plan incluyera una tabla con cada respuesta de tesorería, qué se guarda y qué sigue. La IA partió del proceso de pago de la fase 10, y de un plan que aprobé con un ajuste.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Tesorería | Los modos `TRANSIENT_ERROR`, `TIMEOUT_AFTER_SUCCESS` y `PERMANENT_REJECTION` |
+  | Proceso de pago | Consulta antes de cada reintento, espera creciente, tiempo máximo en cada llamada y paso a `DISBURSEMENT_FAILED` |
+  | Base de datos | Una migración con dos columnas: las consultas sin respuesta y la fecha desde la que se puede pagar |
+  | Línea de tiempo | Un evento por cada falla y por cada consulta |
+  | Documentación | `.env.example`, OpenAPI, README, ARCHITECTURE, las reglas y las carpetas de Postman de ES-06, ES-07 y ES-08 |
+  | Pruebas | 11 e2e nuevas; tres se repiten para tres casos. En total, 95 unitarias y 163 e2e. La colección de Postman pasó con Newman, 176 de 176 comprobaciones |
+  | Pruebas de la fase 10 que cambiaron | Las de una API apagada y la de un proceso lento ahora esperan el evento de la consulta. La de los logs busca `payment_requested`, el nuevo nombre del registro |
+  | Errores puestos a propósito | Se alteraron 11 protecciones, una por una, y cada vez falló su prueba. La de la cuenta de intentos hubo que corregirla antes |
+  | Mensajes repetidos sin pausa, con errores temporales | 90 negociaciones y 47018 repeticiones: 90 pagos y ninguna transacción interrumpida |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Intento interrumpido un viernes | Pedí que el sábado se consulte y, si no hay pago, se espere al martes 10 y se pague con el mismo número de intento | El plan solo explicaba el caso de un intento ya cerrado. Esperar un día hábil no debe gastar un intento |
+  | Consulta sin respuesta | Pedí que nunca se pague sin saber el resultado | RN-17: primero hay que averiguar el estado real |
+  | Límite de consultas | Acepté terminar en `DISBURSEMENT_FAILED` a la tercera sin respuesta | Sin un límite, la negociación quedaría en `DISBURSING` para siempre |
+
+- **Cómo lo verifiqué:**
+  - Ejecuté manualmente las pruebas de la fase y revisé su resultado.
+  - Ejecuté la colección de Postman, con ES-06, ES-07 y ES-08, y revisé las respuestas y la línea de tiempo.
+  - Revisé el código de los reintentos y del resultado desconocido, y sus pruebas.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -666,6 +728,8 @@ Registro cronológico de las interacciones relevantes.
 | 10 | El plan no fijaba el orden entre el mensaje y la negociación. Con órdenes contrarios, un mensaje repetido podría dejar dos transacciones esperándose entre sí | La IA, en una segunda conversación donde revisé el plan antes de aprobarlo | Primero el mensaje y después la negociación, en todas las transacciones |
 | 10 | El plan no aclaraba qué reloj usaban la espera y la reserva del intento. El de negocio vuelve a su hora inicial al reiniciar la API | La IA, en una segunda conversación donde revisé el plan antes de aprobarlo | Usan hora real |
 | 10 | Su primera comprobación con muchos mensajes repetidos salió sin errores, pero no había hecho ningún pago: la API rechazaba sus facturas de prueba | La IA, al ver 0 pagos en el resultado | La repitió con facturas válidas: 90 pagos |
+| 11 | El plan no aclaraba qué pasa con un intento que queda abierto un viernes y se retoma el sábado | Al revisar el plan antes de aprobarlo | Consulta el sábado y paga el martes con el mismo número de intento, con su prueba |
+| 11 | Su prueba de una API apagada durante un reintento no revisaba el número de intento: pasaba aunque la cuenta estuviera mal | La IA, al alterar la cuenta a propósito | La prueba comprueba que los intentos sean 1 y 2 |
 
 
 ## Protección de información
