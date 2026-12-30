@@ -769,6 +769,72 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 13. Base del frontend, ingreso, facturas y cupo (2026-12-30)
+
+### Ingresar, ver el cupo y seleccionar solo facturas elegibles
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 13 de workflow.md. Antes de planear, lee frontend-angular.md, business-rules.md, secciones 10 y 11, y docs/openapi.json, y sigue sus reglas.
+
+  - La base del frontend en Angular 21, con los mismos controles de calidad del backend.
+  - El ingreso (RF-F1), la lista de facturas con selección de las elegibles (RF-F2) y el cupo visible (RF-F6).
+  - Un botón "Cerrar sesión" visible en todas las pantallas: borra el token y los datos del usuario, y vuelve al ingreso. Usa la misma función que el 401.
+  - No adelantes la cotización, la confirmación ni las negociaciones. El operador ingresa y ve solo un aviso: su lista llega en la fase 15.
+  - No cambies el backend. Si algo lo exige, detente y avísame.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - Los tres usuarios ingresen, y cada uno vea lo que corresponde a su rol.
+  - El correo y la contraseña se validen con las mismas reglas del backend, con el mensaje junto al campo.
+  - Credenciales incorrectas, demasiados intentos y falta de conexión muestren mensajes distintos y claros.
+  - Recargar conserve la sesión. Un token vencido vuelva al ingreso con el aviso "Tu sesión venció".
+  - Solo se puedan seleccionar facturas elegibles, y las demás muestren su motivo en español.
+  - La pantalla muestre cuántas facturas hay seleccionadas, sin sumar valores: el dinero lo calcula el backend.
+  - El cupo muestre límite, reservado, utilizado y disponible.
+  - Haya estados de carga, vacío y error con opción de reintentar.
+  - Funcione en celular y escritorio, solo con teclado, con foco visible, etiquetas y contraste suficiente.
+  - El dinero se muestre en USD, como 10.000,00, y las fechas no cambien de día por la zona horaria.
+  - El README explique cómo ejecutar el frontend, y los comandos de la raíz incluyan los dos paquetes.
+
+  Al final agrega la fase 13 en AI_USAGE.md, con el formato de la fase 12 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** tener la base del frontend y sus primeras pantallas (RF-F1, RF-F2 y RF-F6) sin cambiar el backend. La IA partió de las reglas del frontend, del contrato en OpenAPI y de un plan que aprobé.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Base | Paquete `frontend/` con Angular 21, Tailwind, y las mismas reglas de ESLint, formato y control de commits del backend |
+  | Sesión | Ingreso, cierre y vencimiento. Una sola función la termina, para el botón, el 401 y el token vencido |
+  | Errores | Todas las fallas pasan a un formato, con mensajes en español. Solo las consultas se reintentan solas |
+  | Pantallas | Ingreso, facturas con selección y cupo, y el aviso del operador |
+  | Raíz | `pnpm start` y `pnpm start:dev` inician los dos paquetes. Se agregó `pnpm test:smoke` |
+  | Documentación | README y ARCHITECTURE |
+  | Pruebas | 7 unitarias y 11 de navegador; varias se repiten por caso, y las de navegador, en escritorio y celular. En total, 13 y 26 ejecuciones. Además, 1 contra la API real con los tres usuarios. Las del backend siguen pasando: 95 unitarias y 176 e2e |
+  | Errores puestos a propósito | Se alteraron 11 protecciones, en dos grupos, y fallaron las pruebas que las cubren |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Cerrar sesión | Pedí el botón en todas las pantallas, con la misma función que el 401 | Hay una sola forma de borrar el token y los datos del usuario |
+  | Total de la selección | Pedí mostrar solo cuántas facturas hay, sin sumar | El dinero lo calcula el backend |
+  | Operador | Pedí solo un aviso | Su lista corresponde a la fase 15 |
+  | Dirección de la API | Aprobé que el navegador la llame directo, sin proxy | Con un proxy, una API apagada responde 500 y no se distingue de otras fallas |
+
+- **Cómo lo verifiqué:**
+  - Ingresé con los tres usuarios. Con una contraseña incorrecta y con la API apagada, los mensajes son distintos.
+  - Seleccioné facturas y comprobé que INV-005 está deshabilitada, con su motivo.
+  - Recargué la página y la sesión se mantuvo. Revisé las pantallas en tamaño de celular y las recorrí solo con el teclado.
+  - Ejecuté manualmente las pruebas de la fase y revisé su resultado.
+  - Revisé el código de la sesión, el ingreso y las facturas, y sus pruebas.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -791,6 +857,7 @@ Registro cronológico de las interacciones relevantes.
 | 11 | El plan no aclaraba qué pasa con un intento que queda abierto un viernes y se retoma el sábado | Al revisar el plan antes de aprobarlo | Consulta el sábado y paga el martes con el mismo número de intento, con su prueba |
 | 11 | Su prueba de una API apagada durante un reintento no revisaba el número de intento: pasaba aunque la cuenta estuviera mal | La IA, al alterar la cuenta a propósito | La prueba comprueba que los intentos sean 1 y 2 |
 | 12 | El plan no mencionaba que un pago aún en camino podría ejecutarse después de la consulta del cierre | Al revisar el plan antes de aprobarlo | Está en los riesgos de ARCHITECTURE.md, con la mejora para producción |
+| 13 | Su prueba del token vencido recargaba la página antes de que terminara el ingreso, y fallaba solo a veces | La IA, al repetir la prueba varias veces | La prueba espera a que carguen las facturas. Se repitió 8 veces sin fallas |
 
 
 ## Protección de información

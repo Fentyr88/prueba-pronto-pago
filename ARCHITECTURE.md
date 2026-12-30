@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 12.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento, el pago con sus reintentos y las acciones del operador (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 13.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento, el pago con sus reintentos, las acciones del operador y la base del frontend, con ingreso, facturas y cupo (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -164,7 +164,21 @@ El operador usa las mismas consultas que el proveedor, sin el filtro por proveed
 | Reintentar y cerrar a la vez | Los dos bloquean el mensaje y la negociación. El segundo ve el estado que dejó el primero |
 | Correlación | El mensaje toma la del reintento, así los eventos y logs del ciclo nuevo llevan a esa solicitud |
 
-_Pendiente: frontend._
+### Frontend (base implementada)
+
+Angular 21 con signals. Una pantalla usa un servicio, y el servicio llama a la API; los componentes solo muestran datos. Por ahora tiene el ingreso, las facturas con el cupo y un aviso para el operador.
+
+| Tema | Cómo se resuelve |
+|---|---|
+| Sesión | Token, usuario y vencimiento en `sessionStorage`. Una sola función la termina: la usan "Cerrar sesión", el 401 y la revisión de vencimiento al navegar |
+| Permisos | Cada pantalla exige un rol, solo por comodidad: quien autoriza es la API |
+| Correlación | El navegador genera el identificador de cada solicitud, y los errores de la API lo muestran como referencia |
+| Fallas | Todas pasan a un solo formato. Una solicitud espera 10 segundos como máximo. Solo las consultas se reintentan solas |
+| Dinero y fechas | Los montos llegan como texto y solo se les da formato. El vencimiento es un día de calendario, sin zona horaria |
+| Validación | El correo y la contraseña usan los mismos patrones del backend. Una prueba falla si dejan de ser iguales |
+| Inyección de código | La compilación incluye una CSP que solo ejecuta los scripts propios. El servidor de desarrollo de Angular la desactiva, también con `pnpm start` |
+
+_Pendiente: cotizar, confirmar y negociaciones en el frontend._
 
 ## 2. Decisiones
 

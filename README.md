@@ -22,7 +22,7 @@ Versión reducida de una plataforma donde un proveedor cobra sus facturas aproba
 | NestJS | 11 |
 | Prisma | 6.19.3 |
 | PostgreSQL | 17 |
-| Angular | 21  |
+| Angular | 21 |
 | TypeScript | 5.9 |
 
 ## Instalación, configuración y ejecución
@@ -63,24 +63,33 @@ Requisitos: Node.js 22.20.0, pnpm 12, PostgreSQL 17 en ejecución y [gitleaks](h
 
    Si su usuario de PostgreSQL no tiene permiso para crear bases, pida a un administrador que cree `early_payment` con ese usuario como dueño, por ejemplo en pgAdmin, y repita `pnpm db:setup`.
 
-3. Compile e inicie la API:
+3. Compile e inicie la API y el frontend:
 
    ```bash
    pnpm build
    pnpm start
    ```
 
-   Queda en `http://localhost:3000/api`. Para desarrollar, `pnpm start:dev` la reinicia con cada cambio.
+   Abra `http://localhost:4200` e ingrese con un [usuario de prueba](#usuarios-de-prueba) y la contraseña de `SEED_USER_PASSWORD`. La API queda en `http://localhost:3000/api`.
+
+   El frontend espera la API en esa dirección: deje `PORT` vacío o en 3000, y `CORS_ORIGIN` en `http://localhost:4200`. Para usar otra, cambie [api-url.ts](frontend/src/app/core/api-url.ts).
 
 | Comando | Qué hace |
 |---|---|
+| `pnpm start` | Inicia la API y el frontend. La API necesita antes `pnpm build` |
+| `pnpm start:dev` | Inicia los dos para desarrollar: se actualizan con cada cambio |
+| `pnpm --filter backend start` | Inicia solo la API. Con `--filter frontend`, solo el frontend |
 | `pnpm db:setup` | Crea la base si no existe, aplica las migraciones y carga el Anexo A. Repetirlo no duplica ni cambia datos |
 | `pnpm db:reset` | **Borra todo el esquema `public` de la base**, lo crea otra vez y carga el Anexo A |
 | `pnpm outbox:redeliver ID` | Entrega otra vez el mensaje de pago de una negociación, para comprobar que no se paga dos veces |
 | `pnpm payments:list` | Muestra los pagos ejecutados por negociación. Termina con error si alguna tiene más de uno, o si un pago no corresponde a ninguna |
 | `pnpm openapi:generate` | Escribe la documentación de la API en `docs/openapi.json`. No necesita base de datos ni `.env` |
 
-El frontend se agrega en una fase posterior.
+### Qué se puede hacer en el frontend
+
+- **Proveedor:** ver el cupo de su pagador y sus facturas, y seleccionar las elegibles. Las demás muestran el motivo.
+- **Operador:** ingresar. Su lista de negociaciones se agrega en una fase posterior, igual que cotizar y confirmar.
+- **Sesión:** se conserva al recargar y dura 30 minutos. Cada pestaña tiene la suya.
 
 ## Usuarios de prueba
 
@@ -206,7 +215,11 @@ pnpm test
 pnpm test:e2e
 ```
 
-Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamado `test`, que crean ellas mismas. No tocan los datos de `public`. Fijan su propio reloj y su propia configuración: de `.env` solo toman `DATABASE_URL`.
+Estos comandos incluyen los dos paquetes. Las pruebas e2e del frontend requieren Google Chrome y simulan la API. Inician el frontend si no está encendido.
+
+Para probar el ingreso de los tres usuarios contra la API real, enciéndala y ejecute `pnpm test:smoke`. Solo consulta datos, y toma `SEED_USER_PASSWORD` de `.env`.
+
+Las pruebas e2e del backend usan la base de `DATABASE_URL`, pero en un esquema propio llamado `test`, que crean ellas mismas. No tocan los datos de `public`. Fijan su propio reloj y su propia configuración: de `.env` solo toman `DATABASE_URL`.
 
 ## Supuestos
 
@@ -256,6 +269,9 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 42 | Reintento del operador | Se acepta cualquier día. La consulta se hace ese mismo día y el pago, en día hábil. El intento del ciclo nuevo se cuenta desde que se reintenta, y queda `SUCCEEDED` si la consulta encuentra el pago | Resuelve antes el caso de un pago que ya existía |
 | 43 | Consulta de un cierre | Queda en los logs, no en la línea de tiempo | Un cierre rechazado no cambia nada |
 | 44 | Proveedor de cada negociación | La lista, el detalle y la cotización incluyen `supplierId` | El operador necesita saber de quién es cada una |
+| 45 | Sesión en el navegador | El token se guarda en `sessionStorage`. Al recargar o cambiar de pantalla, el frontend revisa si ya venció según la duración que dio la API | Conserva la sesión al recargar y se borra al cerrar la pestaña. La API sigue siendo la que rechaza el token |
+| 46 | Selección de facturas | Muestra cuántas hay, sin sumar valores. Se conserva al cambiar de página y se pierde al recargar | El dinero lo calcula el backend, al cotizar |
+| 47 | Reintentos del navegador | Solo las consultas se repiten solas, 2 veces, si falla la red o la API responde 429 o 503 | Repetir una escritura sin control podría duplicarla |
 
 ## Limitaciones
 
@@ -265,6 +281,6 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 - Si un pago falla y sale días después, el proveedor recibe el neto cotizado, sin compensación por la demora. En una operación real lo definiría el contrato.
 - Si `BUSINESS_CLOCK_START` es una fecha, el reloj vuelve a ella al reiniciar el backend. Una cotización anterior al reinicio podría durar más de 15 minutos. Con `real` no ocurre.
 - El límite de solicitudes se cuenta en la memoria de cada instancia: con varias, el límite real se multiplica, y al reiniciar vuelve a cero. En AWS lo complementaría WAF.
-- No hay cierre de sesión en el backend: un token sirve hasta que vence.
+- No hay cierre de sesión en el backend: "Cerrar sesión" borra el token del navegador, pero ese token sirve hasta que vence.
 
 
