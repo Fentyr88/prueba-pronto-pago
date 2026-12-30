@@ -2,9 +2,9 @@
     <h1 class="mb-4 text-2xl font-bold">Ingreso a Pronto pago</h1>
 
     @if (session.endReason() === 'expired') {
-    <p role="status" class="mb-4 rounded-md bg-notice-soft p-3">
-        Tu sesión venció. Ingresa de nuevo.
-    </p>
+        <p role="status" class="mb-4 rounded-md bg-notice-soft p-3">
+            Tu sesión venció. Ingresa de nuevo.
+        </p>
     }
 
     <form class="flex flex-col gap-4" novalidate [formGroup]="form" (ngSubmit)="submit()">
@@ -38,10 +38,11 @@
             <p id="password-error" class="text-sm text-danger">{{ getFieldError('password') }}</p>
         </div>
 
-        @let current = state(); @if (current.status === 'error') {
-        <p role="alert" class="rounded-md bg-danger-soft p-3 text-danger">
-            {{ getErrorMessage(current.error) }}
-        </p>
+        @let current = state();
+        @if (current.status === 'error') {
+            <p role="alert" class="rounded-md bg-danger-soft p-3 text-danger">
+                {{ getErrorMessage(current.error) }}
+            </p>
         }
 
         <button

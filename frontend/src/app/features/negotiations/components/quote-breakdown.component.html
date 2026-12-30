@@ -1,0 +1,59 @@
+<section aria-label="Totales" class="mb-4 rounded-lg border border-line bg-surface p-4">
+    <dl class="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <div>
+            <dt class="text-sm text-muted">Recibirás</dt>
+            <dd class="font-bold">{{ quote().totalNet | currency: 'USD' : 'code' }}</dd>
+        </div>
+        <div>
+            <dt class="text-sm text-muted">Valor</dt>
+            <dd>{{ quote().totalAmount | currency: 'USD' : 'code' }}</dd>
+        </div>
+        <div>
+            <dt class="text-sm text-muted">Descuento</dt>
+            <dd>{{ quote().totalDiscount | currency: 'USD' : 'code' }}</dd>
+        </div>
+        <div>
+            <dt class="text-sm text-muted">Comisión</dt>
+            <dd>{{ quote().totalFee | currency: 'USD' : 'code' }}</dd>
+        </div>
+        <div>
+            <dt class="text-sm text-muted">Fecha valor</dt>
+            <dd>{{ quote().valueDate | date: 'dd/MM/yyyy' }}</dd>
+        </div>
+    </dl>
+</section>
+
+<h2 class="mb-2 font-bold">Detalle por factura</h2>
+<ul class="flex flex-col gap-3">
+    @for (invoice of quote().invoices; track invoice.invoiceId) {
+        <li class="rounded-lg border border-line bg-surface p-4">
+            <h3 class="mb-2 font-bold">{{ invoice.invoiceId }}</h3>
+            <dl class="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+                <div>
+                    <dt class="text-sm text-muted">Valor</dt>
+                    <dd>{{ invoice.amount | currency: 'USD' : 'code' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-muted">Plazo</dt>
+                    <dd>{{ invoice.termDays }} días</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-muted">Tasa anual</dt>
+                    <dd>{{ invoice.annualRate | percent: '1.2-2' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-muted">Descuento</dt>
+                    <dd>{{ invoice.discount | currency: 'USD' : 'code' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-muted">Comisión</dt>
+                    <dd>{{ invoice.fee | currency: 'USD' : 'code' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-sm text-muted">Neto</dt>
+                    <dd class="font-bold">{{ invoice.net | currency: 'USD' : 'code' }}</dd>
+                </div>
+            </dl>
+        </li>
+    }
+</ul>

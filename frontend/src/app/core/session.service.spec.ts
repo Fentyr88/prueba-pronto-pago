@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing'
 import { provideRouter, Router } from '@angular/router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { PendingOperationService } from './pending-operation.service'
 import { LoginResponse, SessionService } from './session.service'
 
 const LOGIN: LoginResponse = {
@@ -12,7 +13,9 @@ const LOGIN: LoginResponse = {
 describe('SessionService', () => {
     beforeEach(() => {
         sessionStorage.clear()
-        TestBed.configureTestingModule({ providers: [provideRouter([])] })
+        TestBed.configureTestingModule({
+            providers: [provideRouter([{ path: '**', children: [] }])],
+        })
     })
 
     it('end_whenSessionIsActive_removesTokenAndUserAndReturnsToLogin', () => {
@@ -37,13 +40,34 @@ describe('SessionService', () => {
             const startedAt = Date.now()
             vi.spyOn(Date, 'now').mockReturnValue(startedAt)
             TestBed.inject(SessionService).start(LOGIN)
-            TestBed.resetTestingModule().configureTestingModule({ providers: [provideRouter([])] })
+            TestBed.resetTestingModule().configureTestingModule({
+                providers: [provideRouter([{ path: '**', children: [] }])],
+            })
 
             vi.spyOn(Date, 'now').mockReturnValue(startedAt + elapsedSeconds * 1000)
 
             const reloadedSession = TestBed.inject(SessionService)
             expect(reloadedSession.user()).toEqual(LOGIN.user)
             expect(reloadedSession.hasExpired()).toBe(expected)
+        },
+    )
+
+    it.each([
+        { reason: 'closed' as const, nextEmail: LOGIN.user.email, isKept: false },
+        { reason: 'expired' as const, nextEmail: LOGIN.user.email, isKept: true },
+        { reason: 'expired' as const, nextEmail: 'proveedor2@demo.test', isKept: false },
+    ])(
+        'start_afterSession_keepsPendingOperationOnlyForSameExpiredUser ($reason, $nextEmail)',
+        ({ reason, nextEmail, isKept }) => {
+            const session = TestBed.inject(SessionService)
+            const pendingOperations = TestBed.inject(PendingOperationService)
+            session.start(LOGIN)
+            pendingOperations.save({ type: 'confirm', key: 'key', negotiationId: 'quote-1' })
+
+            session.end(reason)
+            session.start({ ...LOGIN, user: { ...LOGIN.user, email: nextEmail } })
+
+            expect(pendingOperations.find() !== null).toBe(isKept)
         },
     )
 })

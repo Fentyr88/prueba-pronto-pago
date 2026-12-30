@@ -4,6 +4,8 @@ import { combineLatest, distinctUntilChanged, filter, forkJoin, map, switchMap }
 import { AsyncState, toAsyncState } from '../../core/async-state'
 import { LoadStatusComponent } from '../../shared/ui/load-status.component'
 import { PaginationComponent } from '../../shared/ui/pagination.component'
+import { QuoteRequestComponent } from '../negotiations/components/quote-request.component'
+import { QuoteRequestStore } from '../negotiations/quote-request.store'
 import { CreditLineComponent } from './components/credit-line.component'
 import { InvoiceTableComponent } from './components/invoice-table.component'
 import { CreditLine, InvoicePage } from './invoices.models'
@@ -13,7 +15,14 @@ const PAGE_SIZE = 20
 
 @Component({
     selector: 'app-invoices-page',
-    imports: [LoadStatusComponent, PaginationComponent, CreditLineComponent, InvoiceTableComponent],
+    providers: [QuoteRequestStore],
+    imports: [
+        QuoteRequestComponent,
+        LoadStatusComponent,
+        PaginationComponent,
+        CreditLineComponent,
+        InvoiceTableComponent,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <h1 class="mb-4 text-2xl font-bold">Facturas</h1>
@@ -34,6 +43,13 @@ const PAGE_SIZE = 20
             {{ selectedIds().size }}
             {{ selectedIds().size === 1 ? 'factura seleccionada' : 'facturas seleccionadas' }}
         </p>
+
+        <app-quote-request
+            label="Cotizar"
+            [state]="quoteRequest.state()"
+            [invoiceCount]="selectedIds().size"
+            (requested)="quoteRequest.request(selectedIds())"
+        />
 
         @let list = invoices();
         <app-load-status
@@ -63,10 +79,14 @@ const PAGE_SIZE = 20
 export class InvoicesPage {
     private readonly invoicesService = inject(InvoicesService)
 
+    protected readonly quoteRequest = inject(QuoteRequestStore)
+
     protected readonly pageSize = PAGE_SIZE
     protected readonly listRequest = signal({ page: 1 })
     protected readonly creditRequest = signal({})
-    protected readonly selectedIds = signal<ReadonlySet<string>>(new Set())
+    protected readonly selectedIds = signal<ReadonlySet<string>>(
+        new Set(this.quoteRequest.interruptedInvoiceIds),
+    )
 
     protected readonly invoices = toSignal(
         toObservable(this.listRequest).pipe(
@@ -102,6 +122,7 @@ export class InvoicesPage {
     )
 
     protected toggleInvoice(invoiceId: string): void {
+        this.quoteRequest.reset()
         this.selectedIds.update(selectedIds => {
             const updatedIds = new Set(selectedIds)
             if (!updatedIds.delete(invoiceId)) {

@@ -1,0 +1,77 @@
+<h1 class="mb-4 text-2xl font-bold">Cotización</h1>
+<p aria-live="polite" class="sr-only">{{ announcement() }}</p>
+
+@let quote = store.quote(); @let confirmation = store.confirmation();
+@let credit = store.creditLine(); @let view = store.view();
+@if (view === 'unresolved') {
+    <section
+        aria-labelledby="unresolved-title"
+        class="rounded-lg border border-line bg-notice-soft p-4"
+    >
+        <h2 id="unresolved-title" class="font-bold">{{ unresolvedText().title }}</h2>
+        <p class="my-2">{{ unresolvedText().message }}</p>
+        <div class="flex flex-wrap gap-3">
+            <button type="button" class="button-primary" (click)="store.load()">
+                Consultar el estado
+            </button>
+            <button type="button" class="button-secondary" (click)="store.confirm()">
+                Reintentar con la misma clave
+            </button>
+        </div>
+    </section>
+}
+
+<app-load-status loadingText="Consultando…" [state]="quote" (retry)="store.load()" />
+
+@if (view === 'loading' && confirmation.status === 'loading') {
+    <p class="py-4 text-muted">Confirmando…</p>
+}
+@if (view !== 'unresolved') {
+    <app-load-status loadingText="Cargando cupo…" [state]="credit" (retry)="store.load()" />
+    @if (credit.status === 'success') {
+        <app-credit-line [creditLine]="credit.value" />
+    }
+}
+@if (view === 'finished') {
+    <section class="mb-4 rounded-lg border border-line bg-surface p-4">
+        <h2 class="font-bold">{{ result().title }}</h2>
+        <p>{{ result().message }}</p>
+    </section>
+}
+@if (view === 'expired' && quote.status === 'success') {
+    <section class="mb-4 rounded-lg border border-line bg-surface p-4">
+        <h2 class="font-bold">La cotización venció</h2>
+        <p>No se confirmó ni se reservó nada. Puedes cotizar las mismas facturas.</p>
+        <app-quote-request
+            label="Cotizar otra vez"
+            [state]="quoteRequest.state()"
+            [invoiceCount]="quote.value.invoices.length"
+            (requested)="requestSameInvoices()"
+        />
+    </section>
+}
+@if (view === 'open' && quote.status === 'success') {
+    @if (confirmation.status === 'error') {
+        <app-operation-error [error]="confirmation.error" />
+    }
+    <div class="mb-4 flex flex-wrap items-center gap-4">
+        <button
+            type="button"
+            class="button-primary"
+            [attr.aria-disabled]="confirmation.status === 'loading'"
+            (click)="store.confirm()"
+        >
+            {{ confirmation.status === 'loading' ? 'Confirmando…' : 'Confirmar' }}
+        </button>
+        <p>
+            Tiempo restante:
+            <span role="timer" class="font-bold">{{ remainingTime() }}</span>
+        </p>
+    </div>
+    <app-quote-breakdown [quote]="quote.value" />
+}
+@if (view !== 'unresolved' && confirmation.status !== 'loading') {
+    <button type="button" class="button-secondary mt-4" (click)="returnToInvoices()">
+        Volver a las facturas
+    </button>
+}

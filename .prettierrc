@@ -4,5 +4,13 @@
     "semi": false,
     "trailingComma": "all",
     "printWidth": 100,
-    "arrowParens": "avoid"
+    "arrowParens": "avoid",
+    "overrides": [
+        {
+            "files": "frontend/src/app/**/*.html",
+            "options": {
+                "parser": "angular"
+            }
+        }
+    ]
 }

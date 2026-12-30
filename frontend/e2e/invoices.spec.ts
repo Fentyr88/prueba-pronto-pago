@@ -141,6 +141,8 @@ test('the whole journey works with the keyboard and the focus is visible', async
 
     await page.keyboard.press('Shift+Tab')
     await page.keyboard.press('Shift+Tab')
+    await expect(page.locator(':focus')).toHaveAccessibleName('Cotizar')
+    await page.keyboard.press('Shift+Tab')
     await expect(page.locator(':focus')).toHaveAccessibleName('Cerrar sesión')
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL('/login')

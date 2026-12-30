@@ -24,6 +24,7 @@ interface StoredSession {
 type SessionEndReason = 'closed' | 'expired'
 
 const STORAGE_KEY = 'early-payment.session'
+const LAST_USER_KEY = 'early-payment.last-user'
 
 const readStoredSession = (): StoredSession | null =>
     JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? 'null') as StoredSession | null
@@ -40,12 +41,19 @@ export class SessionService {
 
     start({ accessToken, expiresInSeconds, user }: LoginResponse): void {
         const session = { accessToken, expiresAt: Date.now() + expiresInSeconds * 1000, user }
+        if (sessionStorage.getItem(LAST_USER_KEY) !== user.email) {
+            sessionStorage.clear()
+        }
+        sessionStorage.setItem(LAST_USER_KEY, user.email)
         sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session))
         this.session.set(session)
         this.lastEndReason.set(null)
     }
 
     end(reason: SessionEndReason): void {
+        if (reason === 'closed') {
+            sessionStorage.clear()
+        }
         sessionStorage.removeItem(STORAGE_KEY)
         this.session.set(null)
         this.lastEndReason.set(reason)

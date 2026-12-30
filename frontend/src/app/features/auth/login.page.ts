@@ -75,8 +75,10 @@ export class LoginPage {
     }
 
     private showRejectedFields({ details }: ApiError): void {
-        for (const { field } of details) {
-            this.form.get(field)?.setErrors({ pattern: true })
+        for (const detail of details) {
+            if ('field' in detail) {
+                this.form.get(detail.field)?.setErrors({ pattern: true })
+            }
         }
     }
 }

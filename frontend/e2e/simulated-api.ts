@@ -21,7 +21,7 @@ export type Invoice = ReturnType<typeof createInvoice>
 export const createIneligibleInvoice = (id: string, ineligibilityReason: string) =>
     createInvoice(id, { isEligible: false, ineligibilityReason })
 
-const CREDIT_LINE = {
+export const CREDIT_LINE = {
     payerId: 'P-001',
     limitAmount: '50000.00',
     reservedAmount: '12500.50',
@@ -42,10 +42,10 @@ const createLogin = (email: string) => {
     }
 }
 
-export const answerError = (route: Route, status: number, code: string) =>
+export const answerError = (route: Route, status: number, code: string, details: object[] = []) =>
     route.fulfill({
         status,
-        json: { code, message: 'Message', details: [], correlationId: 'correlation-1' },
+        json: { code, message: 'Message', details, correlationId: 'correlation-1' },
     })
 
 export const routeApi = (page: Page, path: string, answer: (route: Route) => Promise<void>) =>

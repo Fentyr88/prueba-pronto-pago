@@ -23,7 +23,7 @@
                                 type="checkbox"
                                 class="size-5 accent-primary"
                                 [checked]="selectedIds().has(invoice.id)"
-                                [disabled]="!invoice.isEligible"
+                                [disabled]="!invoice.isEligible && !selectedIds().has(invoice.id)"
                                 [attr.aria-describedby]="'status-' + invoice.id"
                                 (change)="toggled.emit(invoice.id)"
                             />
