@@ -7,10 +7,16 @@ import {
     getValueDate,
     toBusinessDate,
 } from '../pricing/business-date'
+import { InvoicePricing } from '../pricing/invoice-pricing'
 import { PrismaService } from '../prisma/prisma.service'
 import { InvoicePage } from './dto/invoice-page.dto'
 import { ListInvoicesQuery } from './dto/list-invoices-query.dto'
-import { getIneligibilityReason } from './invoice-eligibility'
+import {
+    EligibilityInput,
+    getIneligibilityReason,
+    IneligibilityReason,
+    priceInvoice,
+} from './invoice-eligibility'
 
 const INVOICE_FIELDS = {
     id: true,
@@ -24,7 +30,41 @@ const INVOICE_FIELDS = {
     },
 } satisfies Prisma.InvoiceSelect
 
+type SelectedInvoice = Prisma.InvoiceGetPayload<{ select: typeof INVOICE_FIELDS }>
+
+export interface EligibleInvoice {
+    invoiceId: string
+    payerId: string
+    pricing: InvoicePricing
+}
+
+export interface RejectedInvoice {
+    invoiceId: string
+    reason: IneligibilityReason | 'INVOICE_NOT_FOUND'
+}
+
+export interface InvoiceBatch {
+    supplierId: string
+    invoiceIds: readonly string[]
+    evaluatedAt: Date
+}
+
+export interface EvaluatedBatch {
+    valueDate: CalendarDate
+    invoices: (EligibleInvoice | RejectedInvoice)[]
+}
+
 const toCalendarDate = (date: Date): CalendarDate => date.toISOString().slice(0, 10)
+
+const toEligibilityInput = (
+    { status, amount, dueDate, negotiations }: SelectedInvoice,
+    valueDate: CalendarDate,
+): EligibilityInput => ({
+    status,
+    amount,
+    termDays: calculateTermDays(valueDate, toCalendarDate(dueDate)),
+    isReserved: negotiations.length > 0,
+})
 
 @Injectable()
 export class InvoicesService {
@@ -38,7 +78,7 @@ export class InvoicesService {
         { page, pageSize }: ListInvoicesQuery,
     ): Promise<InvoicePage> {
         const [valueDate, rateTiers, total, invoices] = await Promise.all([
-            this.getCurrentValueDate(),
+            this.findValueDate(this.prisma, this.clock.now()),
             this.prisma.rateTier.findMany(),
             this.prisma.invoice.count({ where: { supplierId } }),
             this.prisma.invoice.findMany({
@@ -50,18 +90,17 @@ export class InvoicesService {
             }),
         ])
 
-        const items = invoices.map(({ negotiations, ...invoice }) => {
-            const dueDate = toCalendarDate(invoice.dueDate)
-            const termDays = calculateTermDays(valueDate, dueDate)
-            const isReserved = negotiations.length > 0
+        const items = invoices.map(invoice => {
             const ineligibilityReason = getIneligibilityReason(
-                { ...invoice, termDays, isReserved },
+                toEligibilityInput(invoice, valueDate),
                 rateTiers,
             )
             return {
-                ...invoice,
+                id: invoice.id,
+                payerId: invoice.payerId,
                 amount: invoice.amount.toFixed(2),
-                dueDate,
+                dueDate: toCalendarDate(invoice.dueDate),
+                status: invoice.status,
                 isEligible: ineligibilityReason === null,
                 ineligibilityReason,
             }
@@ -69,10 +108,39 @@ export class InvoicesService {
         return { items, page, pageSize, total }
     }
 
-    private async getCurrentValueDate(): Promise<CalendarDate> {
-        const holidays = await this.prisma.holiday.findMany()
+    async evaluateBatch(
+        tx: Prisma.TransactionClient,
+        { supplierId, invoiceIds, evaluatedAt }: InvoiceBatch,
+    ): Promise<EvaluatedBatch> {
+        const valueDate = await this.findValueDate(tx, evaluatedAt)
+        const rateTiers = await tx.rateTier.findMany()
+        const foundInvoices = await tx.invoice.findMany({
+            where: { supplierId, id: { in: [...invoiceIds] } },
+            select: INVOICE_FIELDS,
+        })
+        const invoicesById = new Map(foundInvoices.map(invoice => [invoice.id, invoice]))
+
+        const invoices = invoiceIds.map(invoiceId => {
+            const invoice = invoicesById.get(invoiceId)
+            if (!invoice) {
+                return { invoiceId, reason: 'INVOICE_NOT_FOUND' as const }
+            }
+            const input = toEligibilityInput(invoice, valueDate)
+            const reason = getIneligibilityReason(input, rateTiers)
+            return reason
+                ? { invoiceId, reason }
+                : { invoiceId, payerId: invoice.payerId, pricing: priceInvoice(input, rateTiers) }
+        })
+        return { valueDate, invoices }
+    }
+
+    private async findValueDate(
+        client: Prisma.TransactionClient,
+        instant: Date,
+    ): Promise<CalendarDate> {
+        const holidays = await client.holiday.findMany()
         return getValueDate(
-            toBusinessDate(this.clock.now()),
+            toBusinessDate(instant),
             holidays.map(holiday => toCalendarDate(holiday.date)),
         )
     }

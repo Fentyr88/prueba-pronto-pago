@@ -1,5 +1,5 @@
 import { InvoiceStatus, Prisma } from '@prisma/client'
-import { calculateInvoicePricing } from '../pricing/invoice-pricing'
+import { calculateInvoicePricing, InvoicePricing, PricingInput } from '../pricing/invoice-pricing'
 import { findAnnualRate, RateTier } from '../pricing/rate-tier'
 
 const MINIMUM_AMOUNT = new Prisma.Decimal('100.00')
@@ -25,15 +25,15 @@ export interface EligibilityInput {
     termDays: number
 }
 
-const isNetPositive = (
-    { amount, termDays }: EligibilityInput,
+export const priceInvoice = (
+    { amount, termDays }: Omit<PricingInput, 'annualRate'>,
     rateTiers: readonly RateTier[],
-): boolean => {
+): InvoicePricing => {
     const annualRate = findAnnualRate(termDays, rateTiers)
     if (!annualRate) {
         throw new Error(`There is no annual rate for a term of ${termDays} days.`)
     }
-    return calculateInvoicePricing({ amount, termDays, annualRate }).net.greaterThan(0)
+    return calculateInvoicePricing({ amount, termDays, annualRate })
 }
 
 export const getIneligibilityReason = (
@@ -58,5 +58,5 @@ export const getIneligibilityReason = (
     if (invoice.termDays > MAX_TERM_DAYS) {
         return 'TERM_TOO_LONG'
     }
-    return isNetPositive(invoice, rateTiers) ? null : 'NET_NOT_POSITIVE'
+    return priceInvoice(invoice, rateTiers).net.greaterThan(0) ? null : 'NET_NOT_POSITIVE'
 }

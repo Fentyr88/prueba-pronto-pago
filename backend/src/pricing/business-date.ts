@@ -1,6 +1,8 @@
 export type CalendarDate = string
 
 const BUSINESS_TIME_ZONE = 'America/Bogota'
+const BUSINESS_UTC_OFFSET = '-05:00'
+const QUOTE_LIFETIME_MILLISECONDS = 15 * 60 * 1000
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000
 const SUNDAY = 0
 const SATURDAY = 6
@@ -40,6 +42,15 @@ export const getValueDate = (
         valueDate = getNextCalendarDate(valueDate)
     }
     return valueDate
+}
+
+export const getQuoteExpiry = (quotedAt: Date, valueDate: CalendarDate): Date => {
+    const endOfValueDate = new Date(
+        `${getNextCalendarDate(valueDate)}T00:00:00${BUSINESS_UTC_OFFSET}`,
+    )
+    return new Date(
+        Math.min(quotedAt.getTime() + QUOTE_LIFETIME_MILLISECONDS, endOfValueDate.getTime()),
+    )
 }
 
 export const calculateTermDays = (valueDate: CalendarDate, dueDate: CalendarDate): number =>

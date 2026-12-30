@@ -6,6 +6,7 @@ import { ConfigModule } from './config/config.module'
 import { CreditLinesModule } from './credit-lines/credit-lines.module'
 import { HealthModule } from './health/health.module'
 import { InvoicesModule } from './invoices/invoices.module'
+import { NegotiationsModule } from './negotiations/negotiations.module'
 import { PrismaModule } from './prisma/prisma.module'
 
 @Module({
@@ -18,6 +19,7 @@ import { PrismaModule } from './prisma/prisma.module'
         HealthModule,
         InvoicesModule,
         CreditLinesModule,
+        NegotiationsModule,
     ],
 })
 export class AppModule {}

@@ -41,6 +41,10 @@ export const ERROR_CATALOG = {
         statusCode: HttpStatus.PAYLOAD_TOO_LARGE,
         message: 'The request body is too large.',
     },
+    INVOICES_NOT_ELIGIBLE: {
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message: 'Some invoices cannot be negotiated.',
+    },
     IDEMPOTENCY_KEY_REUSED: {
         statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
         message: 'The idempotency key was already used for another request.',

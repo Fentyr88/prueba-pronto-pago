@@ -1,4 +1,4 @@
-import { calculateTermDays, getValueDate, toBusinessDate } from './business-date'
+import { calculateTermDays, getValueDate, toBusinessDate, getQuoteExpiry } from './business-date'
 
 const ANNEX_A_HOLIDAYS = ['2026-03-09', '2026-05-01']
 
@@ -57,5 +57,18 @@ describe('calculateTermDays', () => {
         const termDays = calculateTermDays(valueDate, dueDate)
 
         expect(termDays).toBe(expected)
+    })
+})
+
+describe('getQuoteExpiry', () => {
+    it.each([
+        ['2026-03-02T10:00:00-05:00', '2026-03-02', '2026-03-02T10:15:00-05:00'],
+        ['2026-03-02T23:45:00-05:00', '2026-03-02', '2026-03-03T00:00:00-05:00'],
+        ['2026-03-02T23:59:00-05:00', '2026-03-02', '2026-03-03T00:00:00-05:00'],
+        ['2026-03-07T23:59:00-05:00', '2026-03-10', '2026-03-08T00:14:00-05:00'],
+    ])('getQuoteExpiry_whenQuotedAt_%s_for_%s_is_%s', (quotedAt, valueDate, expected) => {
+        const expiresAt = getQuoteExpiry(new Date(quotedAt), valueDate)
+
+        expect(expiresAt).toEqual(new Date(expected))
     })
 })
