@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 14.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento, el pago con sus reintentos, las acciones del operador y el frontend con ingreso, facturas, cupo, cotización y confirmación (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 15.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento, el pago con sus reintentos, las acciones del operador y el frontend completo (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -164,9 +164,9 @@ El operador usa las mismas consultas que el proveedor, sin el filtro por proveed
 | Reintentar y cerrar a la vez | Los dos bloquean el mensaje y la negociación. El segundo ve el estado que dejó el primero |
 | Correlación | El mensaje toma la del reintento, así los eventos y logs del ciclo nuevo llevan a esa solicitud |
 
-### Frontend (implementado en parte)
+### Frontend (implementado)
 
-Angular 21 con signals. Una pantalla usa un servicio, y el servicio llama a la API; los componentes solo muestran datos. Por ahora tiene el ingreso, las facturas con el cupo, la cotización con su confirmación y un aviso para el operador.
+Angular 21 con signals. Una pantalla usa un servicio, y el servicio llama a la API; los componentes solo muestran datos. Tiene el ingreso, las facturas con el cupo, la cotización con su confirmación, y la lista y el detalle de negociaciones, que comparten el proveedor y el operador.
 
 | Tema | Cómo se resuelve |
 |---|---|
@@ -190,7 +190,23 @@ Angular 21 con signals. Una pantalla usa un servicio, y el servicio llama a la A
 | Tiempo restante | La pantalla siempre consulta la negociación. Repetir una cotización devuelve su respuesta original, con un tiempo que ya no es el actual |
 | Cambio de usuario | Cerrar sesión borra la operación. Tras un token vencido, solo la recupera el mismo usuario |
 
-_Pendiente: lista, detalle, línea de tiempo y cancelación en el frontend._
+**Estado al día.** El detalle se consulta 2 segundos después de cada respuesta, así que nunca hay dos consultas a la vez. Solo ocurre en `CONFIRMED` y `DISBURSING`; se detiene al salir y con la pestaña oculta, y al volver consulta de inmediato. Si una consulta falla, quedan los últimos datos con un aviso.
+
+**Cancelar, reintentar y cerrar** usan el mismo mecanismo de la confirmación.
+
+| Tema | Cómo se resuelve |
+|---|---|
+| Una sola operación sin resolver | Todas las pantallas llevan a ella, también con el botón "atrás", y el navegador no guarda otra encima |
+| Saber si llegó | Se guarda cuántos eventos tenía la línea de tiempo al enviar. Si hay más, la negociación cambió. El estado no basta: un reintento que llegó y volvió a fallar también termina en `DISBURSEMENT_FAILED` |
+| Consulta sin cambios | La solicitud puede seguir en camino. Se puede consultar otra vez, reintentar con la misma clave o seguir |
+| Tesorería no responde al cerrar | La API confirma que no cambió nada, así que no bloquea. Otro intento de cierre usa la misma clave |
+
+**Si se elige otra acción y la primera llega después,** decide el backend: cada cambio exige el estado de partida, con la negociación bloqueada. Desde un mismo estado solo acepta una, y la otra se rechaza sin cambiar nada. Hay dos casos en los que acepta ambas, porque las dos son válidas al llegar:
+
+- Confirmaciones de dos cotizaciones distintas, si no comparten facturas y el cupo alcanza.
+- Un cierre que llega cuando el reintento elegido después ya volvió a fallar. Antes de cerrar se consulta a tesorería.
+
+En ningún caso hay un pago doble ni un cupo negativo.
 
 ## 2. Decisiones
 

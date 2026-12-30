@@ -901,6 +901,73 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 15. Negociaciones y línea de tiempo (2026-12-30)
+
+### Seguir cada negociación, y cancelar, reintentar o cerrar sin repetir la operación
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 15 de workflow.md. Antes de planear, lee frontend-angular.md, business-rules.md, secciones 5, 7, 9, 10 y 11, y docs/openapi.json, y sigue sus reglas.
+
+  - El proveedor ve la lista y el detalle de sus negociaciones, con la línea de tiempo, y el estado cambia sin recargar (RF-F5). También puede cancelar una CONFIRMED.
+  - El operador usa la misma lista y el mismo detalle, con filtro por estado, y puede reintentar o cerrar las que fallaron en el desembolso. Reemplaza su aviso actual.
+  - Cancelar, reintentar y cerrar usan el mismo mecanismo de clave y resultado desconocido de la fase 14.
+  - No cambies el backend. Si algo lo exige, detente y avísame.
+  - Incluye en el plan una tabla con cada acción: quién la ve, en qué estado aparece y qué muestra cada respuesta.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - La lista muestre estado, total, neto y fecha, con páginas, y diga de qué proveedor es cada una cuando la ve el operador.
+  - Haya enlaces entre facturas, negociaciones y el resultado de una confirmación.
+  - El detalle muestre las facturas, los totales y la línea de tiempo en español, con quién hizo cada cambio y cuándo. La ambigüedad de ES-07 y cómo se resolvió se entiendan sin conocer los códigos.
+  - El detalle se actualice cada 2 segundos solo en CONFIRMED o DISBURSING. Se detenga en cualquier otro estado, al salir y con la pestaña oculta.
+  - Si una actualización falla, se conserven los últimos datos con un aviso, y siga intentando.
+  - Cada cambio de estado se anuncie con aria-live.
+  - Cancelar y cerrar pidan confirmación antes de enviar, porque no se pueden deshacer.
+  - Si el pago empieza justo antes de cancelar, se explique que ya no se puede y se muestre el estado actual.
+  - Cerrar una que sí se pagó diga que hay que reintentar. Si tesorería no responde, diga que se intente más tarde. Los dos mensajes sean distintos.
+  - Una operación sin resolver no se pueda reemplazar por otra, tampoco al volver a otra cotización con el botón "atrás".
+  - Un proveedor que abra una negociación ajena vea "no encontrada", igual que una que no existe.
+  - Todo funcione en celular, solo con teclado y con contraste suficiente. El estado no dependa solo del color.
+  - Las pruebas de la actualización automática y de la operación sin resolver dejen de pasar si se quita la protección que comprueban.
+
+  Al final agrega la fase 15 en AI_USAGE.md, con el formato de la fase 14 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** que el proveedor y el operador vean qué pasó con cada negociación y actúen sobre ella sin riesgo (RF-F5), sin cambiar el backend. La IA partió del mecanismo de clave de la fase 14, del contrato en OpenAPI y de un plan que aprobé con un ajuste.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Lista | Estado, total, neto y fecha, con páginas. El operador ve además el proveedor y el filtro por estado |
+  | Detalle | Estado, facturas, totales y línea de tiempo en español, con autor y hora. Se actualiza solo mientras puede cambiar |
+  | Acciones | Cancelar, reintentar y cerrar, con un mensaje para cada respuesta. Cancelar y cerrar piden confirmación |
+  | Operación sin resolver | Ninguna otra la reemplaza, tampoco con el botón "atrás". Corrige un hueco de la fase 14 |
+  | Documentación | README y ARCHITECTURE |
+  | Pruebas | 6 unitarias y 9 de navegador; varias se repiten por caso, y las de navegador, en escritorio y celular. En total, el frontend tiene 60 y 68 ejecuciones |
+  | Errores puestos a propósito | Se quitaron 7 protecciones, entre ellas las 3 paradas de la actualización y las 2 de la operación sin resolver. Una prueba no lo detectó y se corrigió; después, las 7 se detectaron |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Consulta sin cambios | Pedí decir "Todavía no hay cambios", y no que la operación no se aplicó. Se puede consultar otra vez, reintentar o seguir | La solicitud puede seguir en camino |
+  | Otra acción mientras la primera sigue en camino | Pedí anotar en ARCHITECTURE qué acepta el backend. La IA encontró dos casos en los que acepta ambas, y quedaron escritos | Hay que saber qué pasa si la primera llega después |
+  | Cotización sin respuesta | Aprobé que no bloquee las demás operaciones | No reserva nada, y vence sola |
+
+- **Cómo lo verifiqué:**
+  - Confirmé una cotización, abrí el detalle y pasó a pagada sin recargar. En la pestaña Red del navegador, las consultas se detuvieron al terminar el pago.
+  - Cancelé una negociación confirmada, y el cupo quedó libre.
+  - Con `TIMEOUT_AFTER_SUCCESS`, la línea de tiempo explicó la duda y cómo se resolvió.
+  - Con `PERMANENT_REJECTION`, ingresé como operador y cerré la negociación. El cupo quedó libre.
+  - Ejecuté manualmente las pruebas de la fase y revisé su resultado.
+  - Revisé el código del detalle y de la actualización automática, y sus pruebas.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -926,6 +993,7 @@ Registro cronológico de las interacciones relevantes.
 | 13 | Su prueba del token vencido recargaba la página antes de que terminara el ingreso, y fallaba solo a veces | La IA, al repetir la prueba varias veces | La prueba espera a que carguen las facturas. Se repitió 8 veces sin fallas |
 | 14 | El plan no aclaraba qué pasa si el tiempo llega a cero mientras no se sabe si la confirmación llegó | Yo, al revisar el plan | Se puede consultar o reintentar, con su prueba |
 | 14 | Su prueba con teclado ponía el foco en "Cotizar" antes de que el botón se habilitara, y fallaba solo a veces | La IA, al ejecutar todas las pruebas juntas | La prueba espera a que el botón esté activo. Se repitió 8 veces sin fallas |
+| 15 | El plan decía que la operación "no se aplicó" si al consultar nada había cambiado | Yo, al revisar el plan | Dice "Todavía no hay cambios" y ofrece tres opciones |
 
 
 ## Protección de información
