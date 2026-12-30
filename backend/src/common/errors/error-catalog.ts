@@ -17,6 +17,10 @@ export const ERROR_CATALOG = {
         statusCode: HttpStatus.FORBIDDEN,
         message: 'Your role cannot use this route.',
     },
+    CREDIT_LINE_NOT_FOUND: {
+        statusCode: HttpStatus.NOT_FOUND,
+        message: 'The credit line does not exist.',
+    },
     ROUTE_NOT_FOUND: {
         statusCode: HttpStatus.NOT_FOUND,
         message: 'The route does not exist.',

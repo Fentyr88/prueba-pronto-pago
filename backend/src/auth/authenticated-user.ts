@@ -7,6 +7,10 @@ export interface AuthenticatedUser {
     supplierId: string | null
 }
 
+export interface SupplierUser extends AuthenticatedUser {
+    supplierId: string
+}
+
 export interface AuthenticatedRequest extends Request {
     user?: AuthenticatedUser
 }

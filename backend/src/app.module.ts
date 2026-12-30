@@ -2,8 +2,20 @@ import { Module } from '@nestjs/common'
 import { AuthModule } from './auth/auth.module'
 import { ClockModule } from './common/clock/clock.module'
 import { ConfigModule } from './config/config.module'
+import { CreditLinesModule } from './credit-lines/credit-lines.module'
 import { HealthModule } from './health/health.module'
+import { InvoicesModule } from './invoices/invoices.module'
 import { PrismaModule } from './prisma/prisma.module'
 
-@Module({ imports: [ConfigModule, ClockModule, PrismaModule, AuthModule, HealthModule] })
+@Module({
+    imports: [
+        ConfigModule,
+        ClockModule,
+        PrismaModule,
+        AuthModule,
+        HealthModule,
+        InvoicesModule,
+        CreditLinesModule,
+    ],
+})
 export class AppModule {}
