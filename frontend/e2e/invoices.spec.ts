@@ -137,6 +137,30 @@ test('the whole journey works with the keyboard and the focus is visible', async
     await expect(page).toHaveURL('/login')
 })
 
+const LONG_LIST_SIZE = 20
+
+test('the menu stays visible and never covers the focused control', async ({ page }) => {
+    const invoices = Array.from({ length: LONG_LIST_SIZE }, (_, index) =>
+        createInvoice(`INV-${index}`),
+    )
+    await simulateApi(page, invoices)
+    await signIn(page)
+    const lastInvoice = page.getByRole('checkbox').last()
+    await lastInvoice.focus()
+    await expect(page.getByRole('link', { name: 'Facturas' })).toBeInViewport({ ratio: 1 })
+
+    for (let step = 1; step < LONG_LIST_SIZE; step++) {
+        await page.keyboard.press('Shift+Tab')
+        const isCovered = await page.evaluate(() => {
+            const headerBottom =
+                document.querySelector('header')?.getBoundingClientRect().bottom ?? 0
+            const focusedTop = document.activeElement?.getBoundingClientRect().top ?? 0
+            return focusedTop < headerBottom
+        })
+        expect(isCovered).toBe(false)
+    }
+})
+
 test('every screen meets WCAG 2.2 AA and does not scroll sideways at 320 px', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 })
     await simulateApi(page, [

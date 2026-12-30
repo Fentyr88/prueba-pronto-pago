@@ -17,6 +17,12 @@
 }
 
 @layer base {
+    @media (min-height: 30rem) {
+        html {
+            @apply scroll-pt-44;
+        }
+    }
+
     body {
         @apply bg-canvas text-ink;
     }
@@ -28,6 +34,12 @@
 }
 
 @layer components {
+    @media (min-height: 30rem) {
+        .page-header {
+            @apply sticky top-0 z-10;
+        }
+    }
+
     .button-primary,
     .button-secondary {
         @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md px-4 font-semibold;

@@ -14,7 +14,7 @@ const LINKS: Record<UserRole, { path: string; text: string }[]> = {
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         @if (session.user(); as user) {
-            <header class="border-b border-line bg-surface">
+            <header class="page-header border-b border-line bg-surface">
                 <div
                     class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-2"
                 >
