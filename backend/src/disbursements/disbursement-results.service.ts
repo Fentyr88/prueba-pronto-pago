@@ -6,17 +6,11 @@ import { NegotiationTransitionsService } from '../negotiations/negotiation-trans
 import type { TreasuryEventType } from '../negotiations/dto/negotiation-detail.dto'
 import { StoredQuote, SYSTEM_ACTOR } from '../negotiations/negotiations.mapper'
 import { PrismaService, TRANSACTION_LIMITS } from '../prisma/prisma.service'
+import { LookupResult, PaymentResult } from '../treasury/treasury-calls.service'
 import { createLeaseExpiry, DisbursementTurn, finishMessage, leaseMessage } from './outbox.service'
 
 const MAX_ATTEMPTS_PER_CYCLE = 3
 const MAX_UNANSWERED_LOOKUPS = 3
-
-export type LookupResult =
-    { answer: 'PAID'; paymentId: string } | { answer: 'NOT_PAID' } | { answer: 'UNANSWERED' }
-
-export type PaymentResult =
-    | { outcome: typeof DisbursementOutcome.SUCCEEDED; paymentId: string }
-    | { outcome: Exclude<DisbursementOutcome, 'SUCCEEDED'> }
 
 interface TurnContext {
     tx: Prisma.TransactionClient

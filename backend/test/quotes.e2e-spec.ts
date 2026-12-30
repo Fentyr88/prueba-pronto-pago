@@ -65,6 +65,7 @@ describe('POST /api/negotiations', () => {
         expect(Date.parse(expiresAt) - Date.parse(quotedAt)).toBe(FIFTEEN_MINUTES)
         expect(breakdown).toEqual({
             status: 'QUOTED',
+            supplierId: 'S-001',
             payerId: 'P-001',
             valueDate: '2026-03-02',
             remainingSeconds: 900,

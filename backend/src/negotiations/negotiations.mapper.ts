@@ -34,6 +34,7 @@ const getRemainingSeconds = ({ status, expiresAt }: Negotiation, now: Date): num
 export const toNegotiationSummary = (negotiation: Negotiation): NegotiationSummary => ({
     id: negotiation.id,
     status: negotiation.status,
+    supplierId: negotiation.supplierId,
     payerId: negotiation.payerId,
     valueDate: toCalendarDate(negotiation.valueDate),
     quotedAt: negotiation.quotedAt.toISOString(),

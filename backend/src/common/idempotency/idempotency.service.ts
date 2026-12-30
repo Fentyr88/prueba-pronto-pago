@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
-import { Prisma } from '@prisma/client'
+import { IdempotencyRecord, Prisma } from '@prisma/client'
 import { PrismaService, TRANSACTION_LIMITS } from '../../prisma/prisma.service'
 import { DomainError } from '../errors/domain-error'
 import { ERROR_CATALOG } from '../errors/error-catalog'
@@ -25,6 +25,34 @@ interface StoredOutcome {
 const isLockTimeout = (error: unknown): boolean =>
     error instanceof Prisma.PrismaClientKnownRequestError && error.meta?.code === LOCK_TIMEOUT_CODE
 
+const toRecordKey = (
+    actorId: string,
+    { key }: IdempotentRequest,
+): Prisma.IdempotencyRecordWhereUniqueInput => ({
+    actorId_idempotencyKey: { actorId, idempotencyKey: key },
+})
+
+const readOutcome = <T extends object>(
+    { requestHash, responseStatus, responseBody }: IdempotencyRecord,
+    { hash }: IdempotentRequest,
+): T | DomainError => {
+    if (requestHash !== hash) {
+        return new DomainError('IDEMPOTENCY_KEY_REUSED')
+    }
+    if (STORED_REJECTION_STATUSES.includes(responseStatus ?? 0)) {
+        const { code, details } = responseBody as unknown as DomainError
+        return new DomainError(code, details)
+    }
+    return responseBody as T
+}
+
+const unwrapOutcome = <T extends object>(outcome: T | DomainError): T => {
+    if (outcome instanceof DomainError) {
+        throw outcome
+    }
+    return outcome
+}
+
 @Injectable()
 export class IdempotencyService {
     constructor(private readonly prisma: PrismaService) {}
@@ -37,17 +65,27 @@ export class IdempotencyService {
         const outcome = await this.prisma.$transaction(async tx => {
             const isFirstRequest = await this.insertKey(tx, actorId, request)
             if (!isFirstRequest) {
-                return this.readOutcome<T>(tx, actorId, request)
+                const record = await tx.idempotencyRecord.findUniqueOrThrow({
+                    where: toRecordKey(actorId, request),
+                })
+                return readOutcome<T>(record, request)
             }
             const newOutcome = await operation(tx)
             await this.storeOutcome(tx, { actorId, request, outcome: newOutcome })
             return newOutcome
         }, TRANSACTION_LIMITS)
 
-        if (outcome instanceof DomainError) {
-            throw outcome
-        }
-        return outcome
+        return unwrapOutcome(outcome)
+    }
+
+    async findStoredResponse<T extends object>(
+        actorId: string,
+        request: IdempotentRequest,
+    ): Promise<T | null> {
+        const record = await this.prisma.idempotencyRecord.findUnique({
+            where: toRecordKey(actorId, request),
+        })
+        return record ? unwrapOutcome(readOutcome<T>(record, request)) : null
     }
 
     private async insertKey(
@@ -67,24 +105,6 @@ export class IdempotencyService {
         return insertedRows === 1
     }
 
-    private async readOutcome<T extends object>(
-        tx: Prisma.TransactionClient,
-        actorId: string,
-        { key, hash }: IdempotentRequest,
-    ): Promise<T | DomainError> {
-        const record = await tx.idempotencyRecord.findUniqueOrThrow({
-            where: { actorId_idempotencyKey: { actorId, idempotencyKey: key } },
-        })
-        if (record.requestHash !== hash) {
-            return new DomainError('IDEMPOTENCY_KEY_REUSED')
-        }
-        if (STORED_REJECTION_STATUSES.includes(record.responseStatus ?? 0)) {
-            const { code, details } = record.responseBody as unknown as DomainError
-            return new DomainError(code, details)
-        }
-        return record.responseBody as T
-    }
-
     private async storeOutcome(
         tx: Prisma.TransactionClient,
         { actorId, request, outcome }: StoredOutcome,
@@ -100,7 +120,7 @@ export class IdempotencyService {
             ? { code: outcome.code, details: outcome.details }
             : outcome
         await tx.idempotencyRecord.update({
-            where: { actorId_idempotencyKey: { actorId, idempotencyKey: request.key } },
+            where: toRecordKey(actorId, request),
             data: { responseStatus, responseBody },
         })
     }

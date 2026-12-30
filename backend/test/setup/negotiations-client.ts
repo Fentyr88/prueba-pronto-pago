@@ -5,7 +5,7 @@ import request, { Response } from 'supertest'
 import { signTokenWithClaims } from './test-tokens'
 
 export interface SentRequest {
-    supplierId?: string
+    supplierId?: string | null
     key?: string
     correlationId?: string
 }
@@ -29,7 +29,7 @@ export class NegotiationsClient {
         return new NegotiationsClient(app, new Map(users.map(user => [user.supplierId, user.id])))
     }
 
-    getUserId(supplierId: string): string | undefined {
+    getUserId(supplierId: string | null): string | undefined {
         return this.userIds.get(supplierId)
     }
 
@@ -46,7 +46,15 @@ export class NegotiationsClient {
         return this.post(`/${id}/cancel`, {}, options)
     }
 
-    read(path: string, supplierId = 'S-001'): Promise<Response> {
+    retry(id: string, options: SentRequest = {}): Promise<Response> {
+        return this.post(`/${id}/retry`, {}, { supplierId: null, ...options })
+    }
+
+    close(id: string, options: SentRequest = {}): Promise<Response> {
+        return this.post(`/${id}/close`, {}, { supplierId: null, ...options })
+    }
+
+    read(path: string, supplierId: string | null = 'S-001'): Promise<Response> {
         return Promise.resolve(
             request(this.app.getHttpServer())
                 .get(`/api/negotiations${path}`)
@@ -69,8 +77,8 @@ export class NegotiationsClient {
         )
     }
 
-    private createAuthorization(supplierId: string): string {
-        const claims = { role: 'SUPPLIER', supplierId }
+    private createAuthorization(supplierId: string | null): string {
+        const claims = { role: supplierId === null ? 'OPERATOR' : 'SUPPLIER', supplierId }
         return `Bearer ${signTokenWithClaims(claims, { subject: this.getUserId(supplierId) })}`
     }
 }

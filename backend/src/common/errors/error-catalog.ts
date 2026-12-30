@@ -53,6 +53,18 @@ export const ERROR_CATALOG = {
         statusCode: HttpStatus.CONFLICT,
         message: 'Only a confirmed negotiation can be cancelled.',
     },
+    NEGOTIATION_NOT_RETRYABLE: {
+        statusCode: HttpStatus.CONFLICT,
+        message: 'Only a negotiation with a failed disbursement can be retried.',
+    },
+    NEGOTIATION_NOT_CLOSABLE: {
+        statusCode: HttpStatus.CONFLICT,
+        message: 'Only a negotiation with a failed disbursement can be closed.',
+    },
+    PAYMENT_ALREADY_EXECUTED: {
+        statusCode: HttpStatus.CONFLICT,
+        message: 'The payment was already executed. Retry the disbursement to complete it.',
+    },
     REQUEST_IN_PROGRESS: {
         statusCode: HttpStatus.CONFLICT,
         message: 'An identical request is still in progress.',
@@ -80,6 +92,10 @@ export const ERROR_CATALOG = {
     SERVICE_UNAVAILABLE: {
         statusCode: HttpStatus.SERVICE_UNAVAILABLE,
         message: 'The service is temporarily unavailable. Try again later.',
+    },
+    TREASURY_STATUS_UNKNOWN: {
+        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+        message: 'The treasury did not confirm the state of the payment. Try again later.',
     },
 } as const
 

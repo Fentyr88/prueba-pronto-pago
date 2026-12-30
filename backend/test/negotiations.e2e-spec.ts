@@ -5,7 +5,7 @@ import { seedDatabase } from '../prisma/seed-database'
 import { ClockService } from '../src/common/clock/clock.service'
 import { QuoteExpiryService } from '../src/negotiations/quote-expiry.service'
 import { NegotiationsClient } from './setup/negotiations-client'
-import { pauseNextCreditChange } from './setup/paused-credit-change'
+import { pauseNextCreditChange } from './setup/paused-change'
 import { createTestApplication } from './setup/test-application'
 import { cleanTestDatabase, waitForBlockedTransaction } from './setup/test-database'
 
@@ -150,6 +150,7 @@ describe('negotiations', () => {
                 {
                     id: first.id,
                     status: 'QUOTED',
+                    supplierId: 'S-001',
                     payerId: 'P-001',
                     valueDate: '2026-03-02',
                     quotedAt: expect.any(String) as string,

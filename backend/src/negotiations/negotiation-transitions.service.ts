@@ -43,6 +43,20 @@ export class NegotiationTransitionsService {
         })
     }
 
+    async lockWithMessage(tx: Prisma.TransactionClient, id: string): Promise<StoredQuote | null> {
+        await tx.$queryRaw`
+            SELECT id FROM outbox_message WHERE negotiation_id = ${id}::uuid FOR NO KEY UPDATE`
+        return this.lock(tx, { id })
+    }
+
+    async getLastCycle(tx: Prisma.TransactionClient, negotiationId: string): Promise<number> {
+        const { _max } = await tx.disbursementAttempt.aggregate({
+            where: { negotiationId },
+            _max: { cycle: true },
+        })
+        return _max.cycle ?? 0
+    }
+
     async confirm(
         tx: Prisma.TransactionClient,
         quote: StoredQuote,
@@ -74,13 +88,55 @@ export class NegotiationTransitionsService {
         negotiation: StoredQuote,
         author: ChangeAuthor,
     ): Promise<void> {
-        await this.invoicesService.lockInvoices(tx, getInvoiceIds(negotiation))
-        await this.creditLinesService.release(tx, toCreditChange(negotiation, author))
+        await this.release(tx, negotiation, {
+            from: NegotiationStatus.CONFIRMED,
+            to: NegotiationStatus.CANCELLED,
+            ...author,
+        })
+    }
+
+    async close(
+        tx: Prisma.TransactionClient,
+        negotiation: StoredQuote,
+        author: ChangeAuthor,
+    ): Promise<void> {
+        await this.release(tx, negotiation, {
+            from: NegotiationStatus.DISBURSEMENT_FAILED,
+            to: NegotiationStatus.CLOSED,
+            ...author,
+        })
+    }
+
+    async retry(
+        tx: Prisma.TransactionClient,
+        { id }: StoredQuote,
+        author: ChangeAuthor,
+    ): Promise<void> {
+        const now = new Date()
+        const cycle = (await this.getLastCycle(tx, id)) + 1
         await this.changeStatus(
             tx,
-            negotiation.id,
-            { from: NegotiationStatus.CONFIRMED, to: NegotiationStatus.CANCELLED, ...author },
-            { invoices: { updateMany: { where: {}, data: { releasedAt: author.occurredAt } } } },
+            id,
+            {
+                from: NegotiationStatus.DISBURSEMENT_FAILED,
+                to: NegotiationStatus.DISBURSING,
+                ...author,
+            },
+            {
+                attempts: { create: { cycle, number: 1, leaseExpiresAt: now } },
+                outboxMessages: {
+                    updateMany: {
+                        where: {},
+                        data: {
+                            availableAt: now,
+                            processedAt: null,
+                            leaseExpiresAt: null,
+                            payOn: null,
+                            correlationId: getCorrelationId() ?? '',
+                        },
+                    },
+                },
+            },
         )
     }
 
@@ -136,6 +192,22 @@ export class NegotiationTransitionsService {
     ): Promise<void> {
         await tx.negotiationEvent.create({
             data: { negotiationId, type, correlationId: getCorrelationId() ?? '', ...author },
+        })
+    }
+
+    private async release(
+        tx: Prisma.TransactionClient,
+        negotiation: StoredQuote,
+        change: StatusChange,
+    ): Promise<void> {
+        const { actor, occurredAt } = change
+        await this.invoicesService.lockInvoices(tx, getInvoiceIds(negotiation))
+        await this.creditLinesService.release(
+            tx,
+            toCreditChange(negotiation, { actor, occurredAt }),
+        )
+        await this.changeStatus(tx, negotiation.id, change, {
+            invoices: { updateMany: { where: {}, data: { releasedAt: occurredAt } } },
         })
     }
 

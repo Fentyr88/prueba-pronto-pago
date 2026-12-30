@@ -3,17 +3,19 @@ import { NestExpressApplication } from '@nestjs/platform-express'
 import { PrismaClient } from '@prisma/client'
 import { seedDatabase } from '../prisma/seed-database'
 import { ClockService } from '../src/common/clock/clock.service'
-import { EnvironmentVariables } from '../src/config/environment-variables'
 import { TreasuryTransientError } from '../src/treasury/treasury-errors'
-import { TreasuryGateway } from '../src/treasury/treasury.gateway'
 import {
+    configure,
     deliverMessages,
     endRetryWait,
     expireLeases,
+    failNextPayment,
     PAID_ONCE,
     pauseNextTreasuryCall,
     readStoredState,
     redeliver,
+    spyOnLookups,
+    spyOnPayments,
     stopProcessBeforeSaving,
 } from './setup/disbursement-scenario'
 import { NegotiationsClient } from './setup/negotiations-client'
@@ -40,13 +42,6 @@ describe('disbursement failures', () => {
     let app: NestExpressApplication
     let client: NegotiationsClient
 
-    const configure = (changes: Partial<EnvironmentVariables>): void => {
-        const environment = app.get(EnvironmentVariables)
-        for (const [name, value] of Object.entries(changes)) {
-            jest.replaceProperty(environment, name as 'TREASURY_TIMEOUT_SECONDS', value as number)
-        }
-    }
-
     const setBusinessTime = (instant: string): void => {
         jest.spyOn(app.get(ClockService), 'now').mockReturnValue(new Date(instant))
     }
@@ -55,20 +50,6 @@ describe('disbursement failures', () => {
         const { id } = await client.quote(['INV-001', 'INV-002'])
         await client.confirm(id)
         return id
-    }
-
-    const spyOnPayments = (): jest.SpyInstance => jest.spyOn(app.get(TreasuryGateway), 'pay')
-
-    const spyOnLookups = (): jest.SpyInstance<Promise<string | null>> =>
-        jest.spyOn(app.get(TreasuryGateway), 'findPaymentId')
-
-    const failNextPayment = (error: Error, hasPaid: boolean): void => {
-        const treasury = app.get(TreasuryGateway)
-        const pay = treasury.pay.bind(treasury)
-        jest.spyOn(treasury, 'pay').mockImplementationOnce(async payment => {
-            await (hasPaid ? pay(payment) : Promise.resolve())
-            throw error
-        })
     }
 
     beforeAll(async () => {
@@ -89,7 +70,7 @@ describe('disbursement failures', () => {
     })
 
     it('deliver_whenTreasuryFailsTwice_paysOnceInTheThirdAttempt', async () => {
-        configure({ TREASURY_MODE: 'TRANSIENT_ERROR', TREASURY_TRANSIENT_FAILURES: 2 })
+        configure(app, { TREASURY_MODE: 'TRANSIENT_ERROR', TREASURY_TRANSIENT_FAILURES: 2 })
         const id = await confirmBatch()
 
         await deliverMessages(app)
@@ -102,7 +83,7 @@ describe('disbursement failures', () => {
     })
 
     it('deliver_whenTreasuryPaysWithoutAnswering_looksUpAndPaysOnce', async () => {
-        configure({ TREASURY_MODE: 'TIMEOUT_AFTER_SUCCESS', TREASURY_TIMEOUT_SECONDS: 1 })
+        configure(app, { TREASURY_MODE: 'TIMEOUT_AFTER_SUCCESS', TREASURY_TIMEOUT_SECONDS: 1 })
         const id = await confirmBatch()
 
         await deliverMessages(app)
@@ -118,7 +99,7 @@ describe('disbursement failures', () => {
     })
 
     it('deliver_whenTreasuryRejects_failsOnceAndKeepsTheReservation', async () => {
-        configure({ TREASURY_MODE: 'PERMANENT_REJECTION' })
+        configure(app, { TREASURY_MODE: 'PERMANENT_REJECTION' })
         const id = await confirmBatch()
 
         await deliverMessages(app)
@@ -143,11 +124,11 @@ describe('disbursement failures', () => {
         'deliver_whenAttemptsAreUsedUpAndTheLastLookup_%s_decidesTheResult',
         async (_answer, hasPaid, lookupEvent, finalStatus) => {
             const id = await confirmBatch()
-            const paymentSpy = spyOnPayments()
+            const paymentSpy = spyOnPayments(app)
             for (const isPaidInAttempt of [false, false, hasPaid]) {
-                failNextPayment(new TreasuryTransientError(), isPaidInAttempt)
+                failNextPayment(app, new TreasuryTransientError(), isPaidInAttempt)
             }
-            const lookupSpy = spyOnLookups()
+            const lookupSpy = spyOnLookups(app)
             if (lookupEvent === 'LOOKUP_UNANSWERED') {
                 lookupSpy
                     .mockResolvedValueOnce(null)
@@ -169,11 +150,11 @@ describe('disbursement failures', () => {
     )
 
     it('deliver_whenLookupsNeverAnswer_failsWithoutPayingAgain', async () => {
-        configure({ TREASURY_TIMEOUT_SECONDS: 0.1 })
+        configure(app, { TREASURY_TIMEOUT_SECONDS: 0.1 })
         const id = await confirmBatch()
-        const paymentSpy = spyOnPayments()
-        failNextPayment(new Error('connection lost'), false)
-        spyOnLookups().mockImplementation(() => new Promise(() => undefined))
+        const paymentSpy = spyOnPayments(app)
+        failNextPayment(app, new Error('connection lost'), false)
+        spyOnLookups(app).mockImplementation(() => new Promise(() => undefined))
 
         await deliverMessages(app)
 
@@ -193,8 +174,8 @@ describe('disbursement failures', () => {
 
     it('deliver_whenOneLookupIsNotAnswered_paysAfterTheNextOne', async () => {
         const id = await confirmBatch()
-        failNextPayment(new TreasuryTransientError(), false)
-        spyOnLookups().mockRejectedValueOnce(new Error('connection lost'))
+        failNextPayment(app, new TreasuryTransientError(), false)
+        spyOnLookups(app).mockRejectedValueOnce(new Error('connection lost'))
 
         await deliverMessages(app)
 
@@ -219,9 +200,9 @@ describe('disbursement failures', () => {
         'deliver_whenTheProcessStops_%s_keepsTheCountAndPaysOnce',
         async (_moment, interruptedStep, hasPaid, extraEvents) => {
             const id = await confirmBatch()
-            failNextPayment(new TreasuryTransientError(), false)
+            failNextPayment(app, new TreasuryTransientError(), false)
             if (interruptedStep === 'recordPayment') {
-                failNextPayment(new Error('connection lost'), hasPaid)
+                failNextPayment(app, new Error('connection lost'), hasPaid)
             }
             stopProcessBeforeSaving(
                 app,
@@ -249,7 +230,9 @@ describe('disbursement failures', () => {
 
     it('deliver_whenASlowProcessFailsAfterLosingItsLease_changesNothing', async () => {
         const id = await confirmBatch()
-        const slowPayment = pauseNextTreasuryCall(app, 'pay', new TreasuryTransientError())
+        const slowPayment = pauseNextTreasuryCall(app, 'pay', () =>
+            Promise.reject(new TreasuryTransientError()),
+        )
         const slowDelivery = deliverMessages(app)
         await slowPayment.requested
         await expireLeases(prisma)
@@ -270,7 +253,7 @@ describe('disbursement failures', () => {
 
     it('deliver_whenMessageIsRepeatedDuringTheLookup_looksUpOnce', async () => {
         const id = await confirmBatch()
-        failNextPayment(new TreasuryTransientError(), true)
+        failNextPayment(app, new TreasuryTransientError(), true)
         const lookup = pauseNextTreasuryCall(app, 'findPaymentId')
 
         const firstDelivery = deliverMessages(app)
@@ -290,9 +273,9 @@ describe('disbursement failures', () => {
     })
 
     it('deliver_whenTreasuryKeepsFailing_doublesTheWaitAndRepeatingDoesNotShortenIt', async () => {
-        configure({ TREASURY_MODE: 'TRANSIENT_ERROR', DISBURSEMENT_RETRY_SECONDS: 60 })
+        configure(app, { TREASURY_MODE: 'TRANSIENT_ERROR', DISBURSEMENT_RETRY_SECONDS: 60 })
         const id = await confirmBatch()
-        const lookupSpy = spyOnLookups()
+        const lookupSpy = spyOnLookups(app)
         const deliverAndReadWait = async (): Promise<number> => {
             const deliveredAt = Date.now()
             await deliverMessages(app)
@@ -329,17 +312,17 @@ describe('disbursement failures', () => {
     ])(
         'deliver_whenFridayPaymentIs_%s_looksUpOnSaturdayAndPaysOnlyOnABusinessDay',
         async (_case, { hasPaid, isInterrupted }, weekendStatus, attempts) => {
-            configure({ DISBURSEMENT_RETRY_SECONDS: 60 })
+            configure(app, { DISBURSEMENT_RETRY_SECONDS: 60 })
             setBusinessTime('2026-03-06T16:00:00-05:00')
             const id = await confirmBatch()
-            failNextPayment(new Error('connection lost'), hasPaid)
+            failNextPayment(app, new Error('connection lost'), hasPaid)
             if (isInterrupted) {
                 stopProcessBeforeSaving(app, 'recordPayment')
             }
             await deliverMessages(app)
             await expireLeases(prisma)
             await endRetryWait(prisma)
-            const lookupSpy = spyOnLookups()
+            const lookupSpy = spyOnLookups(app)
 
             for (const day of ['2026-03-07', '2026-03-07', '2026-03-09']) {
                 setBusinessTime(`${day}T10:00:00-05:00`)

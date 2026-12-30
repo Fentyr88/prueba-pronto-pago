@@ -1,6 +1,7 @@
 import { EventEmitter, once } from 'node:events'
 import { NestExpressApplication } from '@nestjs/platform-express'
 import { PrismaClient } from '@prisma/client'
+import { EnvironmentVariables } from '../../src/config/environment-variables'
 import { DisbursementResultsService } from '../../src/disbursements/disbursement-results.service'
 import { DisbursementsService } from '../../src/disbursements/disbursements.service'
 import { TreasuryGateway } from '../../src/treasury/treasury.gateway'
@@ -26,6 +27,36 @@ interface PausedCall {
     countRequests: () => number
 }
 
+export const configure = (
+    app: NestExpressApplication,
+    changes: Partial<EnvironmentVariables>,
+): void => {
+    const environment = app.get(EnvironmentVariables)
+    for (const [name, value] of Object.entries(changes)) {
+        jest.replaceProperty(environment, name as 'TREASURY_TIMEOUT_SECONDS', value as number)
+    }
+}
+
+export const failNextPayment = (
+    app: NestExpressApplication,
+    error: Error,
+    hasPaid: boolean,
+): void => {
+    const treasury = app.get(TreasuryGateway)
+    const pay = treasury.pay.bind(treasury)
+    jest.spyOn(treasury, 'pay').mockImplementationOnce(async payment => {
+        await (hasPaid ? pay(payment) : Promise.resolve())
+        throw error
+    })
+}
+
+export const spyOnPayments = (app: NestExpressApplication): jest.SpyInstance =>
+    jest.spyOn(app.get(TreasuryGateway), 'pay')
+
+export const spyOnLookups = (
+    app: NestExpressApplication,
+): jest.SpyInstance<Promise<string | null>> => jest.spyOn(app.get(TreasuryGateway), 'findPaymentId')
+
 export const deliverMessages = (app: NestExpressApplication): Promise<void> =>
     app.get(DisbursementsService).processPendingMessages()
 
@@ -46,7 +77,7 @@ export const endRetryWait = async (prisma: PrismaClient): Promise<void> => {
 export const pauseNextTreasuryCall = (
     app: NestExpressApplication,
     operation: 'pay' | 'findPaymentId',
-    failure?: Error,
+    answer?: () => Promise<string | null>,
 ): PausedCall => {
     const progress = new EventEmitter()
     const treasury = app.get(TreasuryGateway)
@@ -55,10 +86,7 @@ export const pauseNextTreasuryCall = (
     const spy = jest.spyOn(treasury, method).mockImplementationOnce(async request => {
         progress.emit('requested')
         await once(progress, 'resumed')
-        if (failure) {
-            throw failure
-        }
-        return callTreasury(request)
+        return answer ? (answer() as Promise<string>) : callTreasury(request)
     })
     return {
         requested: once(progress, 'requested'),

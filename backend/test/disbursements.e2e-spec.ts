@@ -15,7 +15,7 @@ import {
     stopProcessBeforeSaving,
 } from './setup/disbursement-scenario'
 import { NegotiationsClient } from './setup/negotiations-client'
-import { pauseNextCreditChange } from './setup/paused-credit-change'
+import { pauseNextCreditChange } from './setup/paused-change'
 import { runCommand } from './setup/run-command'
 import { createTestApplication } from './setup/test-application'
 import { cleanTestDatabase, waitForBlockedTransaction } from './setup/test-database'

@@ -5,7 +5,7 @@ import { seedDatabase } from '../prisma/seed-database'
 import { ClockService } from '../src/common/clock/clock.service'
 import { CreditLinesService } from '../src/credit-lines/credit-lines.service'
 import { NegotiationsClient } from './setup/negotiations-client'
-import { pauseNextCreditChange } from './setup/paused-credit-change'
+import { pauseNextCreditChange } from './setup/paused-change'
 import { createTestApplication } from './setup/test-application'
 import { cleanTestDatabase, waitForBlockedTransaction } from './setup/test-database'
 

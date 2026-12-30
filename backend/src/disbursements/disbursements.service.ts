@@ -1,27 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common'
-import { DisbursementOutcome } from '@prisma/client'
 import { runWithCorrelationId } from '../common/correlation/correlation-context'
-import { withTimeout } from '../common/with-timeout'
-import { EnvironmentVariables } from '../config/environment-variables'
-import { TreasuryRejectionError, TreasuryTransientError } from '../treasury/treasury-errors'
-import { TreasuryGateway } from '../treasury/treasury.gateway'
-import {
-    DisbursementResultsService,
-    LookupResult,
-    PaymentResult,
-} from './disbursement-results.service'
+import { TreasuryCallsService } from '../treasury/treasury-calls.service'
+import { DisbursementResultsService } from './disbursement-results.service'
 import { DisbursementTurn, OutboxService } from './outbox.service'
 
 const MAX_MESSAGES_PER_RUN = 20
-
-const toFailedPayment = (error: unknown): PaymentResult => {
-    if (error instanceof TreasuryRejectionError) {
-        return { outcome: DisbursementOutcome.PERMANENT_REJECTION }
-    }
-    return error instanceof TreasuryTransientError
-        ? { outcome: DisbursementOutcome.TRANSIENT_ERROR }
-        : { outcome: DisbursementOutcome.UNKNOWN }
-}
 
 @Injectable()
 export class DisbursementsService {
@@ -30,8 +13,7 @@ export class DisbursementsService {
     constructor(
         private readonly outboxService: OutboxService,
         private readonly resultsService: DisbursementResultsService,
-        private readonly treasury: TreasuryGateway,
-        private readonly environment: EnvironmentVariables,
+        private readonly treasuryCalls: TreasuryCallsService,
     ) {}
 
     async processPendingMessages(): Promise<void> {
@@ -61,37 +43,12 @@ export class DisbursementsService {
     }
 
     private async lookUpPayment(turn: DisbursementTurn): Promise<DisbursementTurn | null> {
-        const startedAt = Date.now()
-        const result = await this.limitTime(this.treasury.findPaymentId(turn.reference)).then(
-            (paymentId): LookupResult =>
-                paymentId === null ? { answer: 'NOT_PAID' } : { answer: 'PAID', paymentId },
-            (): LookupResult => ({ answer: 'UNANSWERED' }),
-        )
-        this.logAnswer('payment_looked_up', turn, { ...result, startedAt })
+        const result = await this.treasuryCalls.lookUpPayment(turn)
         return this.resultsService.recordLookup(turn, result)
     }
 
     private async requestPayment(turn: DisbursementTurn): Promise<void> {
-        const { reference, amount } = turn
-        const startedAt = Date.now()
-        const result = await this.limitTime(this.treasury.pay({ reference, amount })).then(
-            (paymentId): PaymentResult => ({ outcome: DisbursementOutcome.SUCCEEDED, paymentId }),
-            toFailedPayment,
-        )
-        this.logAnswer('payment_requested', turn, { ...result, startedAt })
+        const result = await this.treasuryCalls.requestPayment(turn)
         await this.resultsService.recordPayment(turn, result)
-    }
-
-    private limitTime<T>(call: Promise<T>): Promise<T> {
-        return withTimeout(call, this.environment.TREASURY_TIMEOUT_SECONDS * 1000)
-    }
-
-    private logAnswer(
-        event: string,
-        { negotiationId }: DisbursementTurn,
-        { startedAt, ...result }: (LookupResult | PaymentResult) & { startedAt: number },
-    ): void {
-        const durationMilliseconds = Date.now() - startedAt
-        this.logger.log({ event, negotiationId, ...result, durationMilliseconds })
     }
 }
