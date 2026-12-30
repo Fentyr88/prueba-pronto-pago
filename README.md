@@ -24,8 +24,62 @@ Versión reducida de una plataforma donde un proveedor cobra sus facturas aproba
 | PostgreSQL | 17 |
 | Angular | 21 |
 | TypeScript | 5.9 |
+| Docker (opcional) | Probado con Docker 29.10 y Compose 5.8 |
 
 ## Instalación, configuración y ejecución
+
+Hay dos formas de ejecutar la aplicación. Las dos usan el mismo código y las mismas direcciones:
+
+| Forma | Qué necesita | Para qué conviene |
+|---|---|---|
+| [Con Docker](#con-docker) | Docker | Probarla con un solo comando |
+| [Con pnpm](#con-pnpm) | Node.js, pnpm y PostgreSQL | Desarrollar y ejecutar las pruebas |
+
+En `.env`, escriba entre comillas simples un valor que tenga `$` o `#`: `'mi$clave#1'`. Sin ellas, se puede leer incompleto.
+
+### Con Docker
+
+Requisito: Docker con Compose, por ejemplo Docker Desktop encendido. No hace falta instalar Node.js, pnpm ni PostgreSQL.
+
+1. Copie [.env.example](.env.example) como `.env` en la raíz y complete estas cuatro variables. Si falta una, el comando se detiene y dice cuál:
+
+   | Variable | Contenido |
+   |---|---|
+   | `POSTGRES_PASSWORD` | Contraseña de la base de Docker, solo con letras y números. Este comando genera una: `docker run --rm node:22.20.0-bookworm-slim node -p "crypto.randomBytes(24).toString('hex')"` |
+   | `JWT_SECRET` | Al menos 32 caracteres. Sirve el mismo comando, con otro resultado |
+   | `SEED_USER_PASSWORD` | Contraseña que tendrán los tres usuarios de prueba |
+   | `BUSINESS_CLOCK_START` | `2026-03-02T10:00:00-05:00` reproduce los ejemplos del enunciado |
+
+   Las variables opcionales de la tabla de pnpm también funcionan, menos `PORT` y `TRUST_PROXY_HOPS`. `DATABASE_URL` y `CORS_ORIGIN` se ignoran: Docker usa las suyas.
+
+2. Inicie todo:
+
+   ```bash
+   docker compose up --build
+   ```
+
+   Se inicia la base, se aplican las migraciones, se carga el Anexo A y después arrancan la API y el frontend. Abra `http://localhost:4200`. La primera vez tarda varios minutos, porque descarga y construye las imágenes.
+
+| Comando | Qué hace |
+|---|---|
+| `docker compose up --build -d` | Inicia todo sin ocupar la terminal. Repetirlo no duplica ni borra datos |
+| `docker compose logs -f api` | Muestra los logs de la API |
+| `docker compose stop` | Detiene todo. La API tiene 30 segundos para terminar lo que está haciendo |
+| `docker compose run --rm setup pnpm db:reset` | **Borra los datos de la base de Docker** y carga otra vez el Anexo A. Después hay que ingresar de nuevo |
+| `docker compose run --rm setup pnpm payments:list` | Muestra los pagos ejecutados por negociación |
+| `docker compose run --rm setup pnpm outbox:redeliver ID` | Entrega otra vez el mensaje de pago de una negociación |
+| `docker compose down --volumes` | Elimina los contenedores y **borra la base de Docker** |
+
+Para cambiar `TREASURY_MODE` u otra variable, edite `.env` y ejecute `docker compose up -d`: se recrea solo la API, y el reloj vuelve a `BUSINESS_CLOCK_START`.
+
+Tenga en cuenta:
+
+- Usa los mismos puertos que `pnpm start`, 3000 y 4200: no ejecute los dos a la vez.
+- La base de Docker es otra: no toca la de su PostgreSQL, y los datos no se comparten.
+- `POSTGRES_PASSWORD` queda fija al crear la base. Para cambiarla, ejecute antes `docker compose down --volumes`.
+- `SEED_USER_PASSWORD` se aplica al cargar los usuarios. Para cambiarla, ejecute `db:reset`.
+
+### Con pnpm
 
 Requisitos: Node.js 22.20.0, pnpm 12, PostgreSQL 17 en ejecución y [gitleaks](https://github.com/gitleaks/gitleaks#installing), que se usa antes de cada commit.
 
@@ -51,6 +105,8 @@ Requisitos: Node.js 22.20.0, pnpm 12, PostgreSQL 17 en ejecución y [gitleaks](h
    | `TREASURY_MODE` | Opcional. Cómo responde la tesorería simulada: `OK`, `TRANSIENT_ERROR`, `TIMEOUT_AFTER_SUCCESS` o `PERMANENT_REJECTION`; si está vacío, `OK` |
    | `TREASURY_TRANSIENT_FAILURES` | Opcional. Fallas de cada negociación antes de pagar en el modo `TRANSIENT_ERROR`, de 0 a 10; si está vacío, 2 |
    | `TREASURY_TIMEOUT_SECONDS` | Opcional. Segundos que se espera cada respuesta de tesorería, de 1 a 10; si está vacío, 5 |
+   | `STUCK_NEGOTIATION_MINUTES` | Opcional. Minutos sin avances para avisar en los logs que un pago está atascado, de 1 a 1440; si está vacío, 5 |
+   | `POSTGRES_PASSWORD` | Solo la usa Docker. Déjela vacía |
 
    Para cargar los datos bastan las dos primeras. La API no arranca si falta una variable obligatoria o si alguna es inválida: el error dice cuál, sin mostrar su valor.
 
@@ -282,15 +338,19 @@ Las pruebas e2e del backend usan la base de `DATABASE_URL`, pero en un esquema p
 | 53 | Autor de cada cambio | La línea de tiempo muestra el rol: proveedor, operador del banco o sistema | La API guarda el identificador del usuario, y mostrarlo no ayuda a quien lee |
 | 54 | Lista de negociaciones | Se consulta al entrar, filtrar o cambiar de página. Solo el detalle se actualiza solo | Evita consultas continuas de datos que casi no cambian |
 | 55 | Hora en pantalla | Siempre la de Bogotá (UTC-5), sin importar el equipo | Es la zona del negocio, y así coincide con la fecha valor |
+| 56 | Negociación atascada en `DISBURSING` | Es la que lleva 5 minutos sin eventos nuevos y no espera un reintento ni un día hábil. Cada minuto se avisa en los logs, sin cambiar nada | Los reintentos ya son automáticos. Si aun así no avanza, debe revisarla una persona: forzar un estado podría ocultar un pago hecho |
+| 57 | Base de datos con Docker | Es propia y no publica su puerto. No usa el PostgreSQL del equipo | Docker es una alternativa: probarla no debe tocar los datos de quien ya usa pnpm |
 
 ## Limitaciones
 
 - La auditoría se protege con triggers. El dueño de las tablas podría desactivarlos; en producción, la aplicación usaría un usuario de base de datos sin ese permiso.
 - La tesorería es simulada y comparte la base de datos local.
+- La tarea que detecta negociaciones atascadas corre dentro de la API: si está apagada, no avisa. Solo mira `DISBURSING`; una que no sale de `CONFIRMED` no se detecta.
 - No hay hora de corte: el día cambia a medianoche de UTC-5. Un banco real suele cerrar los pagos antes.
 - Si un pago falla y sale días después, el proveedor recibe el neto cotizado, sin compensación por la demora. En una operación real lo definiría el contrato.
 - Si `BUSINESS_CLOCK_START` es una fecha, el reloj vuelve a ella al reiniciar el backend. Una cotización anterior al reinicio podría durar más de 15 minutos. Con `real` no ocurre.
 - El límite de solicitudes se cuenta en la memoria de cada instancia: con varias, el límite real se multiplica, y al reiniciar vuelve a cero. En AWS lo complementaría WAF.
+- Con Docker, quien controla Docker en el equipo puede ver las variables de los contenedores. En AWS los secretos estarían en Secrets Manager.
 - No hay cierre de sesión en el backend: "Cerrar sesión" borra el token del navegador, pero ese token sirve hasta que vence.
 
 

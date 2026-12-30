@@ -968,6 +968,116 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Opcional. Negociaciones atascadas (2026-12-30)
+
+### Avisar cuando un pago deja de avanzar
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Agrega un opcional del enunciado (sección 9): la tarea que detecta negociaciones atascadas en DISBURSING. Antes de planear, lee backend-nestjs.md y business-rules.md, secciones 5, 6 y 9, y sigue sus reglas.
+
+  - Es una tarea periódica que solo avisa en los logs. No cambia estados, no paga y no agrega tablas, rutas ni pantallas.
+  - Reutiliza startPeriodicTask, como las otras tareas del backend.
+  - No agregues los otros opcionales: ni correo simulado ni CI.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - Una negociación en DISBURSING sin eventos nuevos durante más de un tiempo configurable genere un aviso con su id y la hora de su último evento.
+  - Ese tiempo se mida con la hora real, sea opcional en la configuración y valga 5 minutos si no se define.
+  - No genere aviso una que espera su reintento dentro del tiempo normal, una que espera el siguiente día hábil ni una en otro estado.
+  - La tarea no modifique ningún dato.
+  - Una prueba compruebe esos casos y falle si se quita cada condición.
+  - README, ARCHITECTURE, business-rules.md y .env.example queden al día.
+
+  Al final agrega esta tarea en AI_USAGE.md, con el formato de la fase 15 y este prompt literal
+  ```
+
+- **Objetivo y contexto:** enterarse de un pago que no avanza y que los reintentos no resuelven. La IA partió del proceso de pago de las fases 10 y 11, de las tareas periódicas que ya existían y de un plan que aprobé sin cambios.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Tarea | Un archivo nuevo. Cada minuto hace una consulta de lectura y deja un aviso por cada negociación atascada, con su id, su último evento y su correlación |
+  | Configuración | `STUCK_NEGOTIATION_MINUTES`, opcional, de 1 a 1440 |
+  | Documentación | README, ARCHITECTURE, las reglas y `.env.example` |
+  | Pruebas | 6 e2e nuevas: una avisa y cinco no. También el valor por defecto y el límite de la variable. En total, el backend tiene 96 unitarias y 182 e2e |
+  | Errores puestos a propósito | Se quitaron las 4 condiciones, una por una. Una prueba no lo detectó y se corrigió; después, las 4 se detectaron |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Qué hace la tarea | Pedí que solo avise, sin cambiar estados ni pagar | Los reintentos ya son automáticos, y forzar un estado podría ocultar un pago hecho |
+  | Cuándo no avisa | Pedí excluir las que esperan un reintento o el siguiente día hábil | Son esperas normales |
+  | Otros opcionales | Pedí no agregar el correo simulado ni el CI | Quería solo esta tarea |
+
+- **Cómo lo verifiqué:**
+  - Ejecuté manualmente las pruebas de la tarea y revisé su resultado.
+  - Revisé el código de la tarea, con las cuatro condiciones para avisar, y sus pruebas.
+
+---
+
+## Fase 16. Docker (2026-12-30)
+
+### Levantar toda la aplicación con un solo comando
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 16 de workflow.md: levantar toda la aplicación con Docker. Antes de planear, lee clean-code.md, sección 7, business-rules.md, secciones 4 y 6, y los package.json.
+
+  - Tres servicios: PostgreSQL 17, la API y el frontend. Un paso previo aplica las migraciones y carga el Anexo A antes de que arranque la API.
+  - Docker es una alternativa: ejecutar con pnpm debe seguir funcionando igual.
+  - No cambies la lógica de la aplicación. Si algo lo exige, detente y avísame.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - docker compose up --build levante todo, y se pueda ingresar en http://localhost:4200, cotizar, confirmar y ver el pago.
+  - La API espere a que la base esté lista y los datos cargados.
+  - Levantarlo otra vez no duplique ni borre datos. Un comando documentado lo devuelva al Anexo A.
+  - Ninguna contraseña quede en los archivos, las imágenes ni el historial. Si falta una variable obligatoria, el error diga cuál.
+  - La base no publique su puerto, y las imágenes tengan versiones fijas y no se ejecuten como root cuando sea posible.
+  - .dockerignore excluya .env, node_modules y .git.
+  - Recargar una ruta como /negotiations no dé 404, y la CSP siga activa.
+  - Se pueda cambiar TREASURY_MODE y ejecutar payments:list con Docker.
+  - Al detenerlo, la API termine lo que está haciendo.
+  - Se pruebe desde cero, sin caché ni volúmenes anteriores de este proyecto.
+  - El README explique las dos formas de ejecutarlo, y ARCHITECTURE y .env.example queden al día.
+
+  Al final agrega la fase 16 en AI_USAGE.md, con el formato de la fase 15 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** que otra persona pueda ejecutar la aplicación sin instalar Node.js, pnpm ni PostgreSQL. La IA partió de los comandos que ya existían para migrar, cargar datos y consultar pagos, y de un plan que aprobé con una aclaración.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Archivos | `compose.yaml`, un Dockerfile por paquete, la configuración de Nginx y `.dockerignore`. Ningún cambio en el código de la aplicación |
+  | Arranque | Base, migraciones y Anexo A, API y frontend, en ese orden. Si la carga de datos falla, la API no arranca |
+  | Configuración | `POSTGRES_PASSWORD`, que solo usa Docker |
+  | Documentación | README, ARCHITECTURE y `.env.example` |
+  | Pruebas | Ninguna automática nueva. La IA construyó desde cero, sin caché ni volúmenes, y comprobó cada punto del prompt con los contenedores. Con pnpm siguen pasando las 96 unitarias y 182 e2e del backend, y las 60 unitarias del frontend |
+  | Apagado | La IA detuvo todo con un pago sin respuesta: la API esperó, guardó el resultado desconocido y, al volver, terminó en `DISBURSED` con un solo pago |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Lugar de Docker | Pedí que fuera una alternativa, sin cambiar cómo se ejecuta con pnpm ni la lógica | Es opcional en el enunciado, y lo anterior ya estaba probado |
+  | Pruebas e2e | Aclaré que usaran el esquema `test` de mi PostgreSQL, sin tocar `public` | En `public` están mis datos |
+
+- **Cómo lo verifiqué:**
+  - Levanté toda la aplicación con Docker, coticé y confirmé INV-004, y terminó pagada.
+  - Con `TIMEOUT_AFTER_SUCCESS`, apagué la API mientras pagaba INV-003. En los logs vi que esperó y guardó el resultado desconocido antes de apagarse. Al encenderla, la negociación pasó a pagada.
+  - Ejecuté `payments:list` en Docker: un solo pago por negociación, de 197,50 y 993,42.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |

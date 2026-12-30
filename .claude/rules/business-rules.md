@@ -213,6 +213,9 @@ Applies to quote, confirm, cancel, retry, and close. Key: a UUID in `Idempotency
 - A message that finds an open attempt with a valid lease stays pending until that lease expires.
 - A message for a negotiation that is not `CONFIRMED` or `DISBURSING`, or that has an open attempt
   with a valid lease, changes nothing.
+- A periodic job logs `negotiation_stuck` every minute for each `DISBURSING` negotiation with no event
+  in the last `STUCK_NEGOTIATION_MINUTES` of real time, unless its message is due later, became due
+  within that time, or waits for `pay_on`. It only reads: it never changes a state or pays.
 - An operator retry opens a new cycle with the same reference, and starts with a lookup. It leaves
   attempt 1 of that cycle open without a lease, so the worker treats it as an interrupted attempt.
 - **Closing looks up first, outside the transaction.** Executed: `PAYMENT_ALREADY_EXECUTED`

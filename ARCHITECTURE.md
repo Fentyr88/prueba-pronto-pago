@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 15.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento, el pago con sus reintentos, las acciones del operador y el frontend completo (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 16.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento, el pago con sus reintentos, la detección de pagos atascados, las acciones del operador, el frontend completo y la ejecución con Docker (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -143,6 +143,18 @@ Si la API se apaga:
 | Hora | La espera y las reservas usan hora real. La fecha valor y el día hábil usan el reloj de negocio |
 | Correlación | El mensaje lleva la de la confirmación, que llega a eventos, movimiento y logs |
 
+### Negociaciones atascadas (implementado)
+
+Un pago interrumpido se retoma solo. Esta tarea es para lo que no se resuelve así: cada minuto busca negociaciones en `DISBURSING` que no avanzan y deja un aviso `negotiation_stuck` en los logs, con su id, la hora de su último evento y su correlación. Solo lee.
+
+| No se avisa si | Cómo se sabe |
+|---|---|
+| Tuvo un evento en los últimos 5 minutos (`STUCK_NEGOTIATION_MINUTES`) | Hora real de su último evento |
+| Espera un reintento, o venció hace menos de ese tiempo | Hora de entrega de su mensaje |
+| Espera el siguiente día hábil | Fecha de pago de su mensaje, con el reloj de negocio |
+
+El aviso se repite mientras siga atascada. Al empezar el día hábil puede salir uno de más, si la revisión ocurre en los 2 segundos previos a que el proceso de pagos tome el mensaje.
+
 ### Acciones del operador (implementado)
 
 El operador usa las mismas consultas que el proveedor, sin el filtro por proveedor. Las dos acciones solo aplican a `DISBURSEMENT_FAILED`.
@@ -207,6 +219,35 @@ Angular 21 con signals. Una pantalla usa un servicio, y el servicio llama a la A
 - Un cierre que llega cuando el reintento elegido después ya volvió a fallar. Antes de cerrar se consulta a tesorería.
 
 En ningún caso hay un pago doble ni un cupo negativo.
+
+### Contenedores (implementado)
+
+Docker es una alternativa a ejecutar con pnpm: usa el mismo código, sin cambios. Son tres servicios y un paso previo que termina solo.
+
+```mermaid
+flowchart LR
+    navegador[Navegador]
+    subgraph docker[Docker Compose]
+        frontend[frontend: Nginx con Angular]
+        api[api: NestJS y sus tareas]
+        setup[setup: migraciones y Anexo A]
+        database[(database: PostgreSQL 17)]
+    end
+    navegador -->|localhost:4200| frontend
+    navegador -->|localhost:3000/api| api
+    api --> database
+    setup --> database
+```
+
+| Tema | Cómo se resuelve |
+|---|---|
+| Orden de arranque | `setup` espera a que la base acepte conexiones; la API, a que `setup` termine bien; el frontend, a que la API responda en `/api/health`. Si `setup` falla, la API no arranca |
+| Repetir el arranque | Las migraciones y la semilla son las mismas de `pnpm db:setup`: no duplican ni borran. Los datos viven en un volumen |
+| Secretos | Llegan al ejecutar, desde `.env`, y nunca al construir. Si falta uno, Compose dice cuál. Cada servicio recibe solo los que usa |
+| Exposición | La base no publica su puerto. La API y el frontend solo atienden desde el mismo equipo |
+| Imágenes | Versiones exactas y ningún proceso como root. La de la API no lleva herramientas de desarrollo |
+| Rutas y CSP | Nginx entrega `index.html` en las rutas de Angular. La CSP va dentro de ese archivo, así que es la misma que con pnpm |
+| Apagado | La API no empieza otra vuelta de pagos. Termina la que está en curso, de hasta 20, y guarda cada resultado, con un máximo de 30 segundos. Si no alcanza, el pago interrumpido se retoma al volver, consultando primero |
 
 ## 2. Decisiones
 
@@ -384,6 +425,7 @@ _Pendiente, fase 18: escalabilidad, métricas y alarmas concretas._
 | Tesorería paga y la respuesta se pierde | Resultado desconocido; se consulta por referencia antes de reintentar |
 | Tesorería no responde ni al consultar | No se paga. Tras 3 consultas, `DISBURSEMENT_FAILED` con el cupo reservado, para que decida el operador |
 | El proceso cae durante un pago | El mensaje se entrega otra vez y primero se consulta |
+| Un pago deja de avanzar y nadie lo nota | Una tarea avisa en los logs a los 5 minutos. En AWS, ese aviso activaría una alarma de CloudWatch |
 | El mensaje llega dos veces | El estado y la referencia única impiden otro pago |
 | Dos confirmaciones compiten por el cupo | El `UPDATE` condicional acepta una; la otra recibe `INSUFFICIENT_CREDIT` |
 | El cliente reenvía por falla de red | La misma clave devuelve la respuesta guardada |
