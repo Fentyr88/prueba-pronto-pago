@@ -11,7 +11,9 @@
         "forceConsistentCasingInFileNames": true,
         "skipLibCheck": true,
         "outDir": "dist",
-        "types": ["node", "jest"]
+        "types": ["node", "jest"],
+        "experimentalDecorators": true,
+        "emitDecoratorMetadata": true
     },
     "include": ["src", "test", "prisma", "prisma.config.ts"]
 }

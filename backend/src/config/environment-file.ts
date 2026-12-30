@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const ROOT_ENVIRONMENT_FILE = resolve(__dirname, '../../.env')
+const ROOT_ENVIRONMENT_FILE = resolve(__dirname, '../../../.env')
 
 export const loadRootEnvironment = (): void => {
     if (existsSync(ROOT_ENVIRONMENT_FILE)) {

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import { loadRootEnvironment, requireEnvironmentVariable } from '../../prisma/environment'
+import { loadRootEnvironment, requireEnvironmentVariable } from '../../src/config/environment-file'
 import { TEST_SCHEMA } from './test-database'
 
 const MIGRATION_TIMEOUT_MILLISECONDS = 60_000

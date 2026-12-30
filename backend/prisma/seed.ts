@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client'
-import { loadRootEnvironment, requireEnvironmentVariable } from './environment'
+import { loadRootEnvironment, requireEnvironmentVariable } from '../src/config/environment-file'
 import { seedDatabase } from './seed-database'
 
 const runSeed = async (): Promise<void> => {

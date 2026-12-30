@@ -1,0 +1,8 @@
+import { Module } from '@nestjs/common'
+import { ClockModule } from './common/clock/clock.module'
+import { ConfigModule } from './config/config.module'
+import { HealthModule } from './health/health.module'
+import { PrismaModule } from './prisma/prisma.module'
+
+@Module({ imports: [ConfigModule, ClockModule, PrismaModule, HealthModule] })
+export class AppModule {}

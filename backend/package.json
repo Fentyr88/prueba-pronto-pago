@@ -5,21 +5,38 @@
     "scripts": {
         "postinstall": "prisma generate",
         "build": "tsc -p tsconfig.build.json",
+        "start": "node dist/main.js",
+        "start:dev": "nest start --watch",
         "lint": "tsc --noEmit && eslint . --max-warnings 0",
         "test": "jest",
         "test:e2e": "jest --config jest.e2e.config.mjs --runInBand",
         "db:setup": "prisma migrate deploy && prisma db seed",
-        "db:reset": "prisma migrate reset --force --skip-generate"
+        "db:reset": "prisma migrate reset --force --skip-generate",
+        "openapi:generate": "pnpm run build && node dist/openapi/generate-openapi.js"
     },
     "dependencies": {
-        "@prisma/client": "6.19.3"
+        "@nestjs/common": "11.2.15",
+        "@nestjs/core": "11.2.15",
+        "@nestjs/platform-express": "11.2.15",
+        "@nestjs/swagger": "11.4.8",
+        "@prisma/client": "6.19.3",
+        "class-transformer": "0.5.1",
+        "class-validator": "0.15.1",
+        "helmet": "9.0.0",
+        "reflect-metadata": "0.2.2",
+        "rxjs": "7.8.2"
     },
     "devDependencies": {
+        "@nestjs/cli": "11.0.24",
+        "@nestjs/testing": "11.2.15",
+        "@types/express": "5.0.6",
         "@types/jest": "30.0.0",
         "@types/node": "22.20.8",
+        "@types/supertest": "7.2.1",
         "globals": "17.15.1",
         "jest": "30.5.2",
         "prisma": "6.19.3",
+        "supertest": "7.3.2",
         "ts-jest": "29.4.16",
         "tsx": "4.23.16",
         "typescript": "5.9.3"

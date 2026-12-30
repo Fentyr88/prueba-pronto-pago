@@ -1,5 +1,5 @@
 import { defineConfig } from 'prisma/config'
-import { loadRootEnvironment } from './prisma/environment'
+import { loadRootEnvironment } from './src/config/environment-file'
 
 loadRootEnvironment()
 
