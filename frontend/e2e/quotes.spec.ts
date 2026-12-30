@@ -353,6 +353,7 @@ test('quoting and confirming work with the keyboard and are announced', async ({
     await page.keyboard.press('Enter')
 
     await confirmButton(page).waitFor()
+    await expect(page.getByRole('main')).toBeFocused()
     for (let presses = 0; presses < 5; presses++) {
         await page.keyboard.press('Tab')
         if (await confirmButton(page).evaluate(button => button === document.activeElement)) {
@@ -362,6 +363,7 @@ test('quoting and confirming work with the keyboard and are announced', async ({
     await expect(confirmButton(page)).toBeFocused()
     await expect(confirmButton(page)).toHaveCSS('outline-style', 'solid')
     await page.keyboard.press('Enter')
+    await expect(page.getByRole('heading', { name: 'Cotización' })).toBeFocused()
 
     await expect(page.locator('[aria-live="polite"]')).toHaveText('Negociación confirmada.')
 })

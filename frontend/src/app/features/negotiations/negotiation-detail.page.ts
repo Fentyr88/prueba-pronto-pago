@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core'
+import {
+    ChangeDetectionStrategy,
+    Component,
+    computed,
+    ElementRef,
+    inject,
+    input,
+    signal,
+    viewChild,
+} from '@angular/core'
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop'
 import { RouterLink } from '@angular/router'
 import { SessionService } from '../../core/session.service'
@@ -41,6 +50,7 @@ export class NegotiationDetailPage {
 
     protected readonly store = inject(NegotiationStore)
     private readonly session = inject(SessionService)
+    private readonly title = viewChild.required<ElementRef<HTMLElement>>('title')
 
     protected readonly statusTexts = STATUS_TEXTS
     protected readonly actionLabels = ACTION_LABELS
@@ -88,7 +98,7 @@ export class NegotiationDetailPage {
 
     protected requestAction(action: NegotiationAction): void {
         if (action === 'retry') {
-            this.store.perform(action)
+            this.perform(action)
         } else {
             this.actionToConfirm.set(action)
         }
@@ -97,7 +107,12 @@ export class NegotiationDetailPage {
     protected closeDialog(action: NegotiationAction, isConfirmed: boolean): void {
         this.actionToConfirm.set(null)
         if (isConfirmed) {
-            this.store.perform(action)
+            this.perform(action)
         }
+    }
+
+    private perform(action: NegotiationAction): void {
+        this.store.perform(action)
+        this.title().nativeElement.focus()
     }
 }

@@ -1,4 +1,4 @@
-<h1 class="mb-4 text-2xl font-bold">Cotización</h1>
+<h1 #title tabindex="-1" class="mb-4 text-2xl font-bold">Cotización</h1>
 <p aria-live="polite" class="sr-only">{{ announcement() }}</p>
 
 @let quote = store.quote(); @let confirmation = store.confirmation();
@@ -52,7 +52,7 @@
             type="button"
             class="button-primary"
             [attr.aria-disabled]="confirmation.status === 'loading'"
-            (click)="store.confirm()"
+            (click)="store.confirm(); title.focus()"
         >
             {{ confirmation.status === 'loading' ? 'Confirmando…' : 'Confirmar' }}
         </button>

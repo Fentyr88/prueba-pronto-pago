@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core'
+import {
+    afterNextRender,
+    ChangeDetectionStrategy,
+    Component,
+    ElementRef,
+    inject,
+    Injector,
+    signal,
+} from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms'
 import { Router } from '@angular/router'
@@ -31,6 +39,8 @@ export class LoginPage {
     protected readonly session = inject(SessionService)
     private readonly authService = inject(AuthService)
     private readonly router = inject(Router)
+    private readonly injector = inject(Injector)
+    private readonly host = inject<ElementRef<HTMLElement>>(ElementRef)
     private readonly submissions = new Subject<Credentials>()
 
     protected readonly getErrorMessage = getErrorMessage
@@ -53,6 +63,8 @@ export class LoginPage {
         this.form.markAllAsTouched()
         if (this.form.valid) {
             this.submissions.next(this.form.getRawValue())
+        } else {
+            afterNextRender(() => this.focusFirstInvalidField(), { injector: this.injector })
         }
     }
 
@@ -62,6 +74,10 @@ export class LoginPage {
             return null
         }
         return errors['required'] ? FIELD_MESSAGES[field].required : FIELD_MESSAGES[field].pattern
+    }
+
+    private focusFirstInvalidField(): void {
+        this.host.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
     }
 
     private applyState(state: AsyncState<LoginResponse>): void {

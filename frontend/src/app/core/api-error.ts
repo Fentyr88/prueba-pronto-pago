@@ -29,7 +29,7 @@ const MESSAGES: Partial<Record<string, string>> = {
     QUOTE_EXPIRED: 'La cotización venció.',
     NEGOTIATION_NOT_CONFIRMABLE: 'La cotización ya no se puede confirmar.',
     NEGOTIATION_NOT_FOUND: 'No encontramos esta negociación.',
-    NEGOTIATION_NOT_CANCELLABLE: 'Ya no se puede cancelar, porque el pago ya empezó.',
+    NEGOTIATION_NOT_CANCELLABLE: 'Ya no se puede cancelar. Revisa su estado actual.',
     NEGOTIATION_NOT_RETRYABLE: 'Ya no se puede reintentar, porque su estado cambió.',
     NEGOTIATION_NOT_CLOSABLE: 'Ya no se puede cerrar, porque su estado cambió.',
     PAYMENT_ALREADY_EXECUTED:

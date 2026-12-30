@@ -111,6 +111,7 @@ test('the whole journey works with the keyboard and the focus is visible', async
     await simulateApi(page)
     await page.goto('/login')
     await page.getByLabel('Correo').waitFor()
+    await expect(page.getByRole('main')).not.toBeFocused()
     await page.keyboard.press('Tab')
     await page.keyboard.type('proveedor1@demo.test')
     await page.keyboard.press('Tab')
@@ -119,6 +120,7 @@ test('the whole journey works with the keyboard and the focus is visible', async
 
     const invoice = page.getByRole('checkbox', { name: 'INV-001' })
     await invoice.waitFor()
+    await expect(page.getByRole('main')).toBeFocused()
     for (const name of [/Lista de facturas/, /INV-001/]) {
         await page.keyboard.press('Tab')
         const focused = page.locator(':focus')

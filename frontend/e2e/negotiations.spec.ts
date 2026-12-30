@@ -132,6 +132,7 @@ test('a supplier pages through the list and opens a negotiation', async ({ page 
     await clickButton(page, 'Siguiente')
     await expect(page.getByText('Página 2 de 2')).toBeVisible()
     await expect(page.getByRole('link', { name: /Negociación del/ })).toHaveCount(1)
+    await expect(page.getByRole('main')).not.toBeFocused()
     await page.goBack()
     await page
         .getByRole('link', { name: /Negociación del/ })
@@ -230,7 +231,7 @@ test('cancelling asks first and explains when the payment already started', asyn
     await clickButton(page, 'Cancelar negociación')
     await confirmInDialog(page, 'Cancelar negociación')
     await expect(page.getByRole('alert')).toContainText(
-        'Ya no se puede cancelar, porque el pago ya empezó.',
+        'Ya no se puede cancelar. Revisa su estado actual.',
     )
     await expect(statusSection(page)).toContainText('Pago en proceso')
     await expect(page.getByRole('button', { name: 'Cancelar negociación' })).toBeHidden()
@@ -336,10 +337,18 @@ test('every step works with the keyboard and meets WCAG 2.2 AA at 320 px', async
     await page.getByRole('link', { name: /Negociación del/ }).waitFor()
     await expectAccessibleAndNarrow(page)
 
+    const filter = page.getByLabel('Estado')
+    await filter.focus()
+    await filter.selectOption('Pago fallido')
+    await expect(page).toHaveURL('/negotiations?status=DISBURSEMENT_FAILED')
+    await page.getByRole('link', { name: /Negociación del/ }).waitFor()
+    await expect(filter).toBeFocused()
+
     await page.getByRole('link', { name: /Negociación del/ }).focus()
     await page.keyboard.press('Enter')
     const closeButton = page.getByRole('button', { name: 'Cerrar negociación' })
     await closeButton.waitFor()
+    await expect(page.getByRole('main')).toBeFocused()
     await expectAccessibleAndNarrow(page)
 
     await closeButton.focus()
@@ -356,6 +365,7 @@ test('every step works with the keyboard and meets WCAG 2.2 AA at 320 px', async
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
     await expect(announcement(page)).toHaveText('Resultado desconocido.')
+    await expect(page.getByRole('heading', { name: 'Negociación', exact: true })).toBeFocused()
     await clickButton(page, 'Consultar el estado')
     await expect(announcement(page)).toHaveText('Todavía no hay cambios.')
     await expectAccessibleAndNarrow(page)

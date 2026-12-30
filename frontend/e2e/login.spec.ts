@@ -47,6 +47,11 @@ test('invalid fields show their message and are not sent', async ({ page }) => {
     await expect(page.getByLabel('Contraseña')).toHaveAccessibleDescription(
         'Escribe tu contraseña.',
     )
+    await expect(page.getByLabel('Correo')).toBeFocused()
+
+    await page.getByLabel('Correo').fill('proveedor1@demo.test')
+    await page.getByRole('button', { name: 'Ingresar' }).click()
+    await expect(page.getByLabel('Contraseña')).toBeFocused()
 
     await page.getByLabel('Correo').fill('proveedor1@demo')
     await page.getByLabel('Contraseña').fill('a'.repeat(129))

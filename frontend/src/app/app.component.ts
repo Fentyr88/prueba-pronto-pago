@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core'
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router'
 import { SessionService, UserRole } from './core/session.service'
 
 const NEGOTIATIONS_LINK = { path: '/negotiations', text: 'Negociaciones' }
@@ -40,16 +40,24 @@ const LINKS: Record<UserRole, { path: string; text: string }[]> = {
                 </div>
             </header>
         }
-        <main class="mx-auto max-w-4xl px-4 py-6">
-            <router-outlet />
+        <main #main tabindex="-1" class="mx-auto max-w-4xl px-4 py-6 outline-none">
+            <router-outlet (activate)="focusNewScreen(main)" />
         </main>
     `,
 })
 export class AppComponent {
     protected readonly session = inject(SessionService)
+    private readonly router = inject(Router)
 
     protected readonly links = computed(() => {
         const user = this.session.user()
         return user ? LINKS[user.role] : []
     })
+
+    protected focusNewScreen(main: HTMLElement): void {
+        const isFirstScreen = this.router.lastSuccessfulNavigation() === null
+        if (!isFirstScreen) {
+            main.focus({ preventScroll: true })
+        }
+    }
 }
