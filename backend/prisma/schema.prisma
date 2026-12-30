@@ -1,0 +1,256 @@
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+    SUPPLIER
+    OPERATOR
+
+    @@map("user_role")
+}
+
+enum InvoiceStatus {
+    AVAILABLE
+    BLOCKED
+    NEGOTIATED
+
+    @@map("invoice_status")
+}
+
+enum NegotiationStatus {
+    QUOTED
+    CONFIRMED
+    DISBURSING
+    DISBURSED
+    DISBURSEMENT_FAILED
+    CANCELLED
+    CLOSED
+    EXPIRED
+
+    @@map("negotiation_status")
+}
+
+enum CreditMovementType {
+    RESERVE
+    RELEASE
+    USE
+
+    @@map("credit_movement_type")
+}
+
+enum DisbursementOutcome {
+    SUCCEEDED
+    TRANSIENT_ERROR
+    PERMANENT_REJECTION
+    UNKNOWN
+
+    @@map("disbursement_outcome")
+}
+
+model Supplier {
+    id           String        @id @db.VarChar(20)
+    name         String        @db.VarChar(120)
+    users        UserAccount[]
+    invoices     Invoice[]
+    negotiations Negotiation[]
+
+    @@map("supplier")
+}
+
+model Payer {
+    id           String        @id @db.VarChar(20)
+    name         String        @db.VarChar(120)
+    creditLine   CreditLine?
+    invoices     Invoice[]
+    negotiations Negotiation[]
+
+    @@map("payer")
+}
+
+model UserAccount {
+    id                 String              @id @default(uuid()) @db.Uuid
+    email              String              @unique @db.VarChar(254)
+    passwordHash       String              @map("password_hash") @db.VarChar(255)
+    role               UserRole
+    supplierId         String?             @map("supplier_id") @db.VarChar(20)
+    supplier           Supplier?           @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+    idempotencyRecords IdempotencyRecord[]
+
+    @@map("user_account")
+}
+
+model CreditLine {
+    payerId        String           @id @map("payer_id") @db.VarChar(20)
+    limitAmount    Decimal          @map("limit_amount") @db.Decimal(14, 2)
+    reservedAmount Decimal          @default(0) @map("reserved_amount") @db.Decimal(14, 2)
+    usedAmount     Decimal          @default(0) @map("used_amount") @db.Decimal(14, 2)
+    payer          Payer            @relation(fields: [payerId], references: [id], onDelete: Restrict)
+    movements      CreditMovement[]
+
+    @@map("credit_line")
+}
+
+model CreditMovement {
+    id            BigInt             @id @default(autoincrement())
+    payerId       String             @map("payer_id") @db.VarChar(20)
+    negotiationId String             @map("negotiation_id") @db.Uuid
+    type          CreditMovementType
+    amount        Decimal            @db.Decimal(14, 2)
+    reservedAfter Decimal            @map("reserved_after") @db.Decimal(14, 2)
+    usedAfter     Decimal            @map("used_after") @db.Decimal(14, 2)
+    actor         String             @db.VarChar(64)
+    correlationId String             @map("correlation_id") @db.VarChar(64)
+    occurredAt    DateTime           @map("occurred_at") @db.Timestamptz(3)
+    recordedAt    DateTime           @default(dbgenerated("clock_timestamp()")) @map("recorded_at") @db.Timestamptz(3)
+    creditLine    CreditLine         @relation(fields: [payerId], references: [payerId], onDelete: Restrict)
+    negotiation   Negotiation        @relation(fields: [negotiationId], references: [id], onDelete: Restrict)
+
+    @@index([negotiationId])
+    @@index([payerId])
+    @@map("credit_movement")
+}
+
+model RateTier {
+    minTermDays Int     @id @map("min_term_days")
+    maxTermDays Int     @unique @map("max_term_days")
+    annualRate  Decimal @map("annual_rate") @db.Decimal(6, 4)
+
+    @@map("rate_tier")
+}
+
+model Holiday {
+    date DateTime @id @db.Date
+
+    @@map("holiday")
+}
+
+model Invoice {
+    id           String               @id @db.VarChar(20)
+    supplierId   String               @map("supplier_id") @db.VarChar(20)
+    payerId      String               @map("payer_id") @db.VarChar(20)
+    amount       Decimal              @db.Decimal(14, 2)
+    dueDate      DateTime             @map("due_date") @db.Date
+    status       InvoiceStatus        @default(AVAILABLE)
+    supplier     Supplier             @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+    payer        Payer                @relation(fields: [payerId], references: [id], onDelete: Restrict)
+    negotiations NegotiationInvoice[]
+
+    @@index([supplierId, id])
+    @@index([payerId])
+    @@map("invoice")
+}
+
+model Negotiation {
+    id                String                @id @default(uuid()) @db.Uuid
+    supplierId        String                @map("supplier_id") @db.VarChar(20)
+    payerId           String                @map("payer_id") @db.VarChar(20)
+    status            NegotiationStatus     @default(QUOTED)
+    valueDate         DateTime              @map("value_date") @db.Date
+    totalAmount       Decimal               @map("total_amount") @db.Decimal(14, 2)
+    totalDiscount     Decimal               @map("total_discount") @db.Decimal(14, 2)
+    totalFee          Decimal               @map("total_fee") @db.Decimal(14, 2)
+    totalNet          Decimal               @map("total_net") @db.Decimal(14, 2)
+    quotedAt          DateTime              @map("quoted_at") @db.Timestamptz(3)
+    expiresAt         DateTime              @map("expires_at") @db.Timestamptz(3)
+    paymentReference  String                @unique @map("payment_reference") @db.VarChar(64)
+    treasuryPaymentId String?               @unique @map("treasury_payment_id") @db.VarChar(64)
+    supplier          Supplier              @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+    payer             Payer                 @relation(fields: [payerId], references: [id], onDelete: Restrict)
+    invoices          NegotiationInvoice[]
+    events            NegotiationEvent[]
+    creditMovements   CreditMovement[]
+    outboxMessages    OutboxMessage[]
+    attempts          DisbursementAttempt[]
+
+    @@index([supplierId, quotedAt, id])
+    @@index([status, quotedAt, id])
+    @@map("negotiation")
+}
+
+model NegotiationInvoice {
+    negotiationId String      @map("negotiation_id") @db.Uuid
+    invoiceId     String      @map("invoice_id") @db.VarChar(20)
+    amount        Decimal     @db.Decimal(14, 2)
+    termDays      Int         @map("term_days")
+    annualRate    Decimal     @map("annual_rate") @db.Decimal(6, 4)
+    discount      Decimal     @db.Decimal(14, 2)
+    fee           Decimal     @db.Decimal(14, 2)
+    net           Decimal     @db.Decimal(14, 2)
+    reservedAt    DateTime?   @map("reserved_at") @db.Timestamptz(3)
+    releasedAt    DateTime?   @map("released_at") @db.Timestamptz(3)
+    negotiation   Negotiation @relation(fields: [negotiationId], references: [id], onDelete: Restrict)
+    invoice       Invoice     @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+    @@id([negotiationId, invoiceId])
+    @@map("negotiation_invoice")
+}
+
+model NegotiationEvent {
+    id            BigInt             @id @default(autoincrement())
+    negotiationId String             @map("negotiation_id") @db.Uuid
+    type          String             @db.VarChar(50)
+    fromStatus    NegotiationStatus? @map("from_status")
+    toStatus      NegotiationStatus? @map("to_status")
+    actor         String             @db.VarChar(64)
+    correlationId String             @map("correlation_id") @db.VarChar(64)
+    occurredAt    DateTime           @map("occurred_at") @db.Timestamptz(3)
+    recordedAt    DateTime           @default(dbgenerated("clock_timestamp()")) @map("recorded_at") @db.Timestamptz(3)
+    negotiation   Negotiation        @relation(fields: [negotiationId], references: [id], onDelete: Restrict)
+
+    @@index([negotiationId, id])
+    @@map("negotiation_event")
+}
+
+model IdempotencyRecord {
+    actorId        String      @map("actor_id") @db.Uuid
+    idempotencyKey String      @map("idempotency_key") @db.Uuid
+    requestHash    String      @map("request_hash") @db.Char(64)
+    responseStatus Int?        @map("response_status")
+    responseBody   Json?       @map("response_body") @db.Json
+    expiresAt      DateTime    @map("expires_at") @db.Timestamptz(3)
+    actor          UserAccount @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+    @@id([actorId, idempotencyKey])
+    @@index([expiresAt])
+    @@map("idempotency_record")
+}
+
+model OutboxMessage {
+    id             String      @id @default(uuid()) @db.Uuid
+    negotiationId  String      @map("negotiation_id") @db.Uuid
+    availableAt    DateTime    @map("available_at") @db.Timestamptz(3)
+    processedAt    DateTime?   @map("processed_at") @db.Timestamptz(3)
+    leaseExpiresAt DateTime?   @map("lease_expires_at") @db.Timestamptz(3)
+    correlationId  String      @map("correlation_id") @db.VarChar(64)
+    negotiation    Negotiation @relation(fields: [negotiationId], references: [id], onDelete: Restrict)
+
+    @@index([negotiationId])
+    @@map("outbox_message")
+}
+
+model DisbursementAttempt {
+    id             String               @id @default(uuid()) @db.Uuid
+    negotiationId  String               @map("negotiation_id") @db.Uuid
+    cycle          Int
+    number         Int
+    outcome        DisbursementOutcome?
+    leaseExpiresAt DateTime             @map("lease_expires_at") @db.Timestamptz(3)
+    negotiation    Negotiation          @relation(fields: [negotiationId], references: [id], onDelete: Restrict)
+
+    @@unique([negotiationId, cycle, number])
+    @@map("disbursement_attempt")
+}
+
+model TreasuryPayment {
+    id         String   @id @default(uuid()) @db.Uuid
+    reference  String   @unique @db.VarChar(64)
+    amount     Decimal  @db.Decimal(14, 2)
+    executedAt DateTime @map("executed_at") @db.Timestamptz(3)
+
+    @@map("treasury_payment")
+}
