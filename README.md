@@ -133,13 +133,29 @@ curl -X POST http://localhost:3000/api/negotiations/ID/confirm \
 
 Responde `202` con el estado `CONFIRMED`: el cupo y las facturas quedan reservados. Si se pierde la respuesta, repita con la misma clave.
 
+Antes del pago, el proveedor puede cancelarla. El cupo y las facturas quedan libres para otra cotización:
+
+```bash
+curl -X POST http://localhost:3000/api/negotiations/ID/cancel \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Idempotency-Key: $(node -p 'crypto.randomUUID()')"
+```
+
+Para consultar sus negociaciones, o una con su línea de tiempo:
+
+```bash
+curl "http://localhost:3000/api/negotiations?page=1&pageSize=20" -H "Authorization: Bearer TOKEN"
+curl http://localhost:3000/api/negotiations/ID -H "Authorization: Bearer TOKEN"
+```
+
 La colección [early-payment.postman_collection.json](docs/requests/early-payment.postman_collection.json) se importa en Postman. Su variable `baseUrl` apunta a `http://localhost:3000/api`.
 
 Antes de usar la carpeta de ingreso, cree en Postman la variable **global** `seedUserPassword` con la contraseña de los usuarios de prueba. Cada ingreso guarda su token en otra global: `supplier1Token`, `supplier2Token` u `operatorToken`. Las globales no se exportan con la colección. No guarde como ejemplo la respuesta de un ingreso correcto: el token quedaría en el archivo.
 
-Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay una por escenario: de `ES-02` a `ES-05` y `ES-12`, por ahora. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
+Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay una por escenario: de `ES-02` a `ES-05`, `ES-11` y `ES-12`, por ahora. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
 
 - `ES-03` y `ES-05` reservan facturas y cupo. Para repetirlas, ejecute antes `pnpm db:reset`. Si ejecuta `ES-05` sola después de reiniciar los datos, el disponible queda en 20000.00.
+- `ES-11` incluye el token alterado. El vencido se comprueba en las pruebas e2e, porque la colección no guarda tokens.
 - `ES-12` necesita que pase el tiempo: ejecute su primera solicitud, reinicie la API con `BUSINESS_CLOCK_START` en `2026-03-02T12:00:00-05:00` y ejecute la segunda. Al terminar, vuelva a la hora original.
 
 ## Pruebas
@@ -189,6 +205,9 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 30 | Cotización repetida | Con la misma clave devuelve la respuesta original, también los segundos restantes de ese momento | RN-18: misma clave y mismo contenido, misma respuesta |
 | 31 | Segunda confirmación con otra clave | Recibe 409 `NEGOTIATION_NOT_CONFIRMABLE`, sin otra reserva | La negociación ya no está en `QUOTED` |
 | 32 | Cotización en el instante de su vencimiento | Ya está vencida, aunque ninguna tarea la haya marcado `EXPIRED` | La respuesta no debe depender de cuándo pase esa tarea |
+| 33 | Cotización vencida que aún se ve `QUOTED` | Una tarea las pasa a `EXPIRED` cada minuto. Mientras tanto, el detalle la muestra con 0 segundos restantes | Consultar no cambia datos, y confirmarla ya se rechaza |
+| 34 | Quién hizo cada cambio | La línea de tiempo muestra el identificador del usuario, o `SYSTEM` si fue una tarea, y no el correo | Un proveedor no necesita conocer el correo de un operador |
+| 35 | Lista de negociaciones | De la más reciente a la más antigua, sin facturas ni línea de tiempo: están en el detalle. 20 por página, máximo 50 | Lo más reciente es lo que el proveedor suele buscar |
 
 ## Limitaciones
 

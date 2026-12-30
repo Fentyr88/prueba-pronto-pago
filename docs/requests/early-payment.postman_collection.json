@@ -786,6 +786,337 @@
             ]
         },
         {
+            "name": "Negociaciones",
+            "description": "Cotiza, confirma, cancela y consulta una negociación. Se puede repetir: al cancelar, todo queda libre. Ejecute las solicitudes en orden.",
+            "item": [
+                {
+                    "name": "Cupo al inicio",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "pm.collectionVariables.set('initialReserved', pm.response.json().reservedAmount)"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/credit-lines/P-001",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["credit-lines", "P-001"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Cotiza INV-008",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 201', () => pm.response.to.have.status(201))",
+                                    "pm.collectionVariables.set('negotiationId', pm.response.json().id)"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"invoiceIds\": [\n    \"INV-008\"\n  ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Confirma",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 202', () => pm.response.to.have.status(202))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{negotiationId}}/confirm",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{negotiationId}}", "confirm"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Cancela",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "pm.test('Queda CANCELLED', () => pm.expect(pm.response.json().status).to.eql('CANCELLED'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{negotiationId}}/cancel",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{negotiationId}}", "cancel"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Cancela otra vez con otra clave",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 409', () => pm.response.to.have.status(409))",
+                                    "pm.test('El código es NEGOTIATION_NOT_CANCELLABLE', () => pm.expect(pm.response.json().code).to.eql('NEGOTIATION_NOT_CANCELLABLE'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{negotiationId}}/cancel",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{negotiationId}}", "cancel"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Detalle con su línea de tiempo",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "pm.test('La línea de tiempo está en orden', () => {",
+                                    "    const statuses = pm.response.json().events.map(event => event.toStatus)",
+                                    "    pm.expect(statuses).to.eql(['QUOTED', 'CONFIRMED', 'CANCELLED'])",
+                                    "})"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{negotiationId}}",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{negotiationId}}"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Lista, la más reciente primero",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "pm.test('La primera es la que se acaba de cancelar', () => pm.expect(pm.response.json().items[0].id).to.eql(pm.collectionVariables.get('negotiationId')))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations?page=1&pageSize=20",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"],
+                            "query": [
+                                {
+                                    "key": "page",
+                                    "value": "1"
+                                },
+                                {
+                                    "key": "pageSize",
+                                    "value": "20"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "El cupo quedó como al inicio",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "pm.test('Reservado es el mismo', () => pm.expect(pm.response.json().reservedAmount).to.eql(pm.collectionVariables.get('initialReserved')))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/credit-lines/P-001",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["credit-lines", "P-001"]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
             "name": "ES-02",
             "description": "Lote con una factura de plazo corto, una de otro proveedor y una bloqueada. Se rechaza completo.",
             "item": [
@@ -1438,6 +1769,223 @@
                             "raw": "{{baseUrl}}/credit-lines/P-001",
                             "host": ["{{baseUrl}}"],
                             "path": ["credit-lines", "P-001"]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "ES-11",
+            "description": "Un proveedor intenta ver y cancelar una negociación de otro, y se usa un token alterado. El token vencido se comprueba en las pruebas e2e, porque la colección no guarda tokens.",
+            "item": [
+                {
+                    "name": "El proveedor 1 cotiza INV-001",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 201', () => pm.response.to.have.status(201))",
+                                    "pm.collectionVariables.set('es11Id', pm.response.json().id)"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"invoiceIds\": [\n    \"INV-001\"\n  ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "El proveedor 2 intenta verla",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 404', () => pm.response.to.have.status(404))",
+                                    "pm.test('El código es NEGOTIATION_NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('NEGOTIATION_NOT_FOUND'))",
+                                    "pm.collectionVariables.set('es11Message', pm.response.json().message)"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier2Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{es11Id}}",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{es11Id}}"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Una que no existe responde igual",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 404', () => pm.response.to.have.status(404))",
+                                    "pm.test('El código es NEGOTIATION_NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('NEGOTIATION_NOT_FOUND'))",
+                                    "pm.test('El mensaje es el mismo', () => pm.expect(pm.response.json().message).to.eql(pm.collectionVariables.get('es11Message')))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier2Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{$guid}}",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{$guid}}"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "El proveedor 2 intenta cancelarla",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 404', () => pm.response.to.have.status(404))",
+                                    "pm.test('El código es NEGOTIATION_NOT_FOUND', () => pm.expect(pm.response.json().code).to.eql('NEGOTIATION_NOT_FOUND'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier2Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{es11Id}}/cancel",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{es11Id}}", "cancel"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Token alterado",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "const [header, claims, signature] = pm.globals.get('supplier1Token').split('.')",
+                                    "const firstCharacter = signature.startsWith('A') ? 'B' : 'A'",
+                                    "pm.variables.set('alteredToken', [header, claims, firstCharacter + signature.slice(1)].join('.'))"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 401', () => pm.response.to.have.status(401))",
+                                    "pm.test('El código es UNAUTHENTICATED', () => pm.expect(pm.response.json().code).to.eql('UNAUTHENTICATED'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{alteredToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{es11Id}}",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{es11Id}}"]
                         }
                     },
                     "response": []

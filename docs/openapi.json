@@ -358,6 +358,77 @@
                 "tags": [
                     "negotiations"
                 ]
+            },
+            "get": {
+                "operationId": "NegotiationsController_listNegotiations",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "required": false,
+                        "in": "query",
+                        "schema": {
+                            "minimum": 1,
+                            "maximum": 100000,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "pageSize",
+                        "required": false,
+                        "in": "query",
+                        "schema": {
+                            "minimum": 1,
+                            "maximum": 50,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NegotiationPage"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "List the negotiations of the supplier, newest first",
+                "tags": [
+                    "negotiations"
+                ]
             }
         },
         "/api/negotiations/{id}/confirm": {
@@ -389,7 +460,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ConfirmedNegotiation"
+                                    "$ref": "#/components/schemas/NegotiationStatusResponse"
                                 }
                             }
                         }
@@ -456,6 +527,179 @@
                     }
                 },
                 "summary": "Confirm a quote and reserve its credit and invoices",
+                "tags": [
+                    "negotiations"
+                ]
+            }
+        },
+        "/api/negotiations/{id}/cancel": {
+            "post": {
+                "operationId": "NegotiationsController_cancelNegotiation",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NegotiationStatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED or IDEMPOTENCY_KEY_REQUIRED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "NEGOTIATION_NOT_FOUND",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "NEGOTIATION_NOT_CANCELLABLE or REQUEST_IN_PROGRESS",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "IDEMPOTENCY_KEY_REUSED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Cancel a confirmed negotiation and release what it reserved",
+                "tags": [
+                    "negotiations"
+                ]
+            }
+        },
+        "/api/negotiations/{id}": {
+            "get": {
+                "operationId": "NegotiationsController_getNegotiation",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NegotiationDetail"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "NEGOTIATION_NOT_FOUND",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Get a negotiation with its invoices and timeline",
                 "tags": [
                     "negotiations"
                 ]
@@ -606,6 +850,7 @@
                             "INSUFFICIENT_CREDIT",
                             "QUOTE_EXPIRED",
                             "NEGOTIATION_NOT_CONFIRMABLE",
+                            "NEGOTIATION_NOT_CANCELLABLE",
                             "REQUEST_IN_PROGRESS",
                             "PAYLOAD_TOO_LARGE",
                             "INVOICES_NOT_ELIGIBLE",
@@ -880,10 +1125,6 @@
                         "type": "string",
                         "format": "date-time"
                     },
-                    "remainingSeconds": {
-                        "type": "integer",
-                        "example": 900
-                    },
                     "totalAmount": {
                         "type": "string",
                         "example": "12500.50"
@@ -900,6 +1141,10 @@
                         "type": "string",
                         "example": "12288.00"
                     },
+                    "remainingSeconds": {
+                        "type": "integer",
+                        "example": 900
+                    },
                     "invoices": {
                         "type": "array",
                         "items": {
@@ -914,15 +1159,15 @@
                     "valueDate",
                     "quotedAt",
                     "expiresAt",
-                    "remainingSeconds",
                     "totalAmount",
                     "totalDiscount",
                     "totalFee",
                     "totalNet",
+                    "remainingSeconds",
                     "invoices"
                 ]
             },
-            "ConfirmedNegotiation": {
+            "NegotiationStatusResponse": {
                 "type": "object",
                 "properties": {
                     "id": {
@@ -947,6 +1192,243 @@
                 "required": [
                     "id",
                     "status"
+                ]
+            },
+            "NegotiationSummary": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "QUOTED",
+                            "CONFIRMED",
+                            "DISBURSING",
+                            "DISBURSED",
+                            "DISBURSEMENT_FAILED",
+                            "CANCELLED",
+                            "CLOSED",
+                            "EXPIRED"
+                        ],
+                        "example": "QUOTED"
+                    },
+                    "payerId": {
+                        "type": "string",
+                        "example": "P-001"
+                    },
+                    "valueDate": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-03-02"
+                    },
+                    "quotedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "totalAmount": {
+                        "type": "string",
+                        "example": "12500.50"
+                    },
+                    "totalDiscount": {
+                        "type": "string",
+                        "example": "150.00"
+                    },
+                    "totalFee": {
+                        "type": "string",
+                        "example": "62.50"
+                    },
+                    "totalNet": {
+                        "type": "string",
+                        "example": "12288.00"
+                    }
+                },
+                "required": [
+                    "id",
+                    "status",
+                    "payerId",
+                    "valueDate",
+                    "quotedAt",
+                    "expiresAt",
+                    "totalAmount",
+                    "totalDiscount",
+                    "totalFee",
+                    "totalNet"
+                ]
+            },
+            "NegotiationPage": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/NegotiationSummary"
+                        }
+                    },
+                    "page": {
+                        "type": "integer"
+                    },
+                    "pageSize": {
+                        "type": "integer"
+                    },
+                    "total": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "items",
+                    "page",
+                    "pageSize",
+                    "total"
+                ]
+            },
+            "TimelineEvent": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "example": "CONFIRMED"
+                    },
+                    "fromStatus": {
+                        "type": "string",
+                        "enum": [
+                            "QUOTED",
+                            "CONFIRMED",
+                            "DISBURSING",
+                            "DISBURSED",
+                            "DISBURSEMENT_FAILED",
+                            "CANCELLED",
+                            "CLOSED",
+                            "EXPIRED"
+                        ],
+                        "nullable": true
+                    },
+                    "toStatus": {
+                        "type": "string",
+                        "enum": [
+                            "QUOTED",
+                            "CONFIRMED",
+                            "DISBURSING",
+                            "DISBURSED",
+                            "DISBURSEMENT_FAILED",
+                            "CANCELLED",
+                            "CLOSED",
+                            "EXPIRED"
+                        ],
+                        "nullable": true
+                    },
+                    "actor": {
+                        "type": "string",
+                        "description": "Id of the user, or SYSTEM"
+                    },
+                    "correlationId": {
+                        "type": "string"
+                    },
+                    "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "type",
+                    "fromStatus",
+                    "toStatus",
+                    "actor",
+                    "correlationId",
+                    "occurredAt"
+                ]
+            },
+            "NegotiationDetail": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "QUOTED",
+                            "CONFIRMED",
+                            "DISBURSING",
+                            "DISBURSED",
+                            "DISBURSEMENT_FAILED",
+                            "CANCELLED",
+                            "CLOSED",
+                            "EXPIRED"
+                        ],
+                        "example": "QUOTED"
+                    },
+                    "payerId": {
+                        "type": "string",
+                        "example": "P-001"
+                    },
+                    "valueDate": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-03-02"
+                    },
+                    "quotedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "totalAmount": {
+                        "type": "string",
+                        "example": "12500.50"
+                    },
+                    "totalDiscount": {
+                        "type": "string",
+                        "example": "150.00"
+                    },
+                    "totalFee": {
+                        "type": "string",
+                        "example": "62.50"
+                    },
+                    "totalNet": {
+                        "type": "string",
+                        "example": "12288.00"
+                    },
+                    "remainingSeconds": {
+                        "type": "integer",
+                        "example": 900
+                    },
+                    "invoices": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/QuotedInvoice"
+                        }
+                    },
+                    "events": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TimelineEvent"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "status",
+                    "payerId",
+                    "valueDate",
+                    "quotedAt",
+                    "expiresAt",
+                    "totalAmount",
+                    "totalDiscount",
+                    "totalFee",
+                    "totalNet",
+                    "remainingSeconds",
+                    "invoices",
+                    "events"
                 ]
             }
         }

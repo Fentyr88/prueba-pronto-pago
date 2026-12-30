@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 8.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización y la confirmación (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 9.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación y el vencimiento (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -19,7 +19,7 @@ PostgreSQL 17 con Prisma. Las reglas críticas están en la base, para que se cu
 
 ### API (base implementada)
 
-Un monolito modular con NestJS. Por ahora publica las rutas de salud, ingreso, facturas, cupo, cotización y confirmación.
+Un monolito modular con NestJS. Por ahora publica las rutas de salud, ingreso, facturas, cupo y negociaciones: cotizar, confirmar, cancelar y consultar.
 
 | Pieza | Qué garantiza |
 |---|---|
@@ -52,7 +52,7 @@ Funciones puras en `backend/src/pricing/`: reciben la fecha, los festivos y la t
 
 ### Idempotencia (implementada)
 
-Un módulo para todas las escrituras de negocio. Por ahora lo usan la cotización y la confirmación.
+Un módulo para todas las escrituras de negocio. Por ahora lo usan la cotización, la confirmación y la cancelación.
 
 | Tema | Cómo se resuelve |
 |---|---|
@@ -84,7 +84,18 @@ Todo ocurre en una transacción, siempre en el mismo orden: clave, negociación,
 | Últimas barreras | El `CHECK` del cupo y el índice único de facturas reservadas |
 | Registro | El evento y el movimiento de cupo llevan usuario, hora y correlación |
 
-_Pendiente: consulta y cancelación de negociaciones, worker, tesorería simulada y frontend._
+### Consulta, cancelación y vencimiento (implementados)
+
+| Tema | Cómo se resuelve |
+|---|---|
+| Datos ajenos | El proveedor es parte de la búsqueda. Una negociación ajena y una inexistente dan el mismo 404 |
+| Cancelar | Una transacción con el mismo orden de bloqueos de la confirmación. Libera el cupo y las facturas, y registra el evento y el movimiento |
+| Dos cancelaciones a la vez | La segunda espera, ve la negociación `CANCELLED` y se rechaza. El cupo se libera una vez |
+| Vencimiento | Una tarea pasa a `EXPIRED` hasta 500 cotizaciones por minuto, según el reloj de negocio. Cada una deja su evento, con `SYSTEM` como autor |
+| Tarea y confirmación a la vez | La tarea salta las negociaciones bloqueadas. Una confirmación en curso termina, y la tarea ya no la toca |
+| Varias instancias | Cada una puede tener su tarea: el mismo salto evita que tomen la misma cotización |
+
+_Pendiente: worker, tesorería simulada y frontend._
 
 ## 2. Decisiones
 

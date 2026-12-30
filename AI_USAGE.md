@@ -527,6 +527,62 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 9. Detalle, lista, cancelación y vencimiento (2026-12-30)
+
+### Consultar, cancelar y vencer negociaciones
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 9 de workflow.md. Antes de planear, lee backend-nestjs.md y business-rules.md, secciones 4, 5, 7 y 10, y sigue sus reglas.
+
+  - Tres rutas del proveedor: el detalle de una negociación con su línea de tiempo (RF-04), la lista paginada de las suyas (RF-05) y cancelar una confirmada (RF-06).
+  - Una tarea periódica que pase a EXPIRED las cotizaciones vencidas.
+  - Usa la idempotencia, los bloqueos y el orden que ya existen.
+  - No adelantes el pago ni las rutas del operador: listar todas, filtrar por estado, reintentar y cerrar son de la fase 12.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - El detalle muestre facturas, totales, segundos restantes al día y la línea de tiempo en orden, con quién, cuándo, de qué a qué estado y correlación.
+  - Un proveedor vea solo lo suyo. Leer o cancelar una negociación ajena responda el mismo 404 que una inexistente (ES-11).
+  - Cancelar una CONFIRMED libere el cupo y las facturas, que se puedan cotizar otra vez, y deje registrados el estado y el movimiento.
+  - Cancelar en otro estado responda NEGOTIATION_NOT_CANCELLABLE, sin cambios.
+  - Dos cancelaciones a la vez liberen el cupo una sola vez.
+  - La tarea venza solo las cotizaciones vencidas, según el reloj de negocio, y deje su registro. Una confirmación simultánea nunca quede vencida.
+  - README, OpenAPI y la colección de Postman queden al día.
+
+  Al final agrega la fase 9 en AI_USAGE.md, con el formato de la fase 8 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** que el proveedor consulte solo sus negociaciones y pueda cancelarlas antes del pago (RF-04, RF-05, RF-06 y ES-11), y que las cotizaciones vencidas no queden abiertas. La IA partió de la confirmación de la fase 8 y de un plan que aprobé sin cambios.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Consultas | El detalle con su línea de tiempo y la lista por páginas |
+  | Cancelación | `POST /api/negotiations/:id/cancel`, que libera el cupo y las facturas en una transacción |
+  | Vencimiento | Una tarea que cada minuto pasa a `EXPIRED` las cotizaciones vencidas |
+  | Diferencia con el plan | Un archivo más: las consultas quedaron en su propio servicio, porque el de negociaciones superaba el límite de dependencias de ESLint |
+  | Documentación | OpenAPI, README y las carpetas de Postman `Negociaciones` y `ES-11` |
+  | Pruebas | 9 e2e nuevas; una se repite para los 7 estados que no se pueden cancelar. En total, 91 unitarias y 131 e2e. La colección de Postman pasó con Newman, 80 de 80 comprobaciones |
+  | Errores puestos a propósito | Sin el bloqueo de la negociación falló la prueba de dos cancelaciones, después de corregirla. Sin el salto de bloqueadas falló la de la tarea y la confirmación a la vez |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Rutas del operador | Pedí dejarlas para la fase 12 | Así cada fase es más pequeña y fácil de revisar |
+  | Plan | Lo aprobé sin cambios | Ya cubría los casos de dos operaciones a la vez: cancelar dos veces, y vencer una cotización mientras se confirma |
+
+- **Cómo lo verifiqué:**
+  - Ejecuté manualmente las pruebas de la fase y revisé su resultado.
+  - Ejecuté la colección de Postman, con las carpetas de negociaciones y ES-11, y revisé las respuestas.
+  - Revisé el código del detalle, la cancelación y la tarea de vencimiento, y sus pruebas.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -542,6 +598,7 @@ Registro cronológico de las interacciones relevantes.
 | 7 | El plan no aclaraba con qué conexión consultaría la evaluación del lote. Con una distinta a la de la transacción, varias cotizaciones a la vez se bloquearían entre sí | Yo, al revisar el plan | Usa solo la de la transacción, con una prueba de 20 cotizaciones a la vez |
 | 8 | El plan no aclaraba que las reservas de las facturas se leen después de bloquearlas, en otra consulta | Yo, al revisar el plan | Consulta aparte, con una prueba que falla si se leen antes |
 | 8 | Su primera prueba de dos cotizaciones con una factura en común pasaba aunque se quitara el bloqueo: dependía del azar | La IA, al quitar el bloqueo a propósito | La prueba detiene la primera confirmación hasta que la segunda está esperando |
+| 9 | Repitió el error de la fase 8: su primera prueba de dos cancelaciones a la vez pasaba aunque se quitara el bloqueo | La IA, al quitar el bloqueo a propósito | La prueba detiene la primera cancelación hasta que la segunda está esperando |
 
 
 ## Protección de información

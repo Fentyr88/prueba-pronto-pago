@@ -84,7 +84,7 @@ One reason per invoice: the first that applies, in this order.
 - Confirming an expired quote returns `QUOTE_EXPIRED` and writes nothing. A periodic job moves
   overdue quotes to `EXPIRED`; confirming never waits for it.
 - Responses include `remainingSeconds`. A replay returns the original value; the detail gives the
-  current one. The browser never compares `expiresAt` with its own clock.
+  current one, which is `0` when the quote expired or is no longer `QUOTED`. The browser never compares `expiresAt` with its own clock.
 - `ClockService` is the only source of business time. `BUSINESS_CLOCK_START` is **required** and has
   no default: the application does not start without it. With a date and time that includes its time
   zone, the clock starts there and **advances**; with the word `real`, it is real time. It is never
