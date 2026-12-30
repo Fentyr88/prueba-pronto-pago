@@ -83,8 +83,10 @@ One reason per invoice: the first that applies, in this order.
 - Confirming an expired quote returns `QUOTE_EXPIRED` and writes nothing. A periodic job moves
   overdue quotes to `EXPIRED`; confirming never waits for it.
 - Responses include `remainingSeconds`. The browser never compares `expiresAt` with its own clock.
-- `ClockService` is the only source of business time. With `BUSINESS_CLOCK_START` set, it starts
-  there and **advances**; unset, it is real time. It is never frozen.
+- `ClockService` is the only source of business time. `BUSINESS_CLOCK_START` is **required** and has
+  no default: the application does not start without it. With a date and time that includes its time
+  zone, the clock starts there and **advances**; with the word `real`, it is real time. It is never
+  frozen.
 - JWT expiry, retry delays, leases, and idempotency expiry use **real** time.
 
 ---
@@ -249,8 +251,10 @@ Shape: `{ statusCode, code, message, details[], correlationId, timestamp, path }
 | 401 | `UNAUTHENTICATED` (missing, expired, or altered token), `INVALID_CREDENTIALS` |
 | 403 | `FORBIDDEN` (wrong role, checked before looking up the resource) |
 | 404 | `NEGOTIATION_NOT_FOUND`, `CREDIT_LINE_NOT_FOUND`, `ROUTE_NOT_FOUND` |
-| 409 | `INSUFFICIENT_CREDIT`, `QUOTE_EXPIRED`, `NEGOTIATION_NOT_CONFIRMABLE`, `NEGOTIATION_NOT_CANCELLABLE`, `NEGOTIATION_NOT_RETRYABLE`, `NEGOTIATION_NOT_CLOSABLE`, `PAYMENT_ALREADY_EXECUTED`, `REQUEST_IN_PROGRESS` |
+| 409 | `INSUFFICIENT_CREDIT`, `QUOTE_EXPIRED`, `NEGOTIATION_NOT_CONFIRMABLE`, `NEGOTIATION_NOT_CANCELLABLE`, `NEGOTIATION_NOT_RETRYABLE`, `NEGOTIATION_NOT_CLOSABLE`, `PAYMENT_ALREADY_EXECUTED`, `REQUEST_IN_PROGRESS`, `CONFLICT` (duplicate not handled by a more specific code) |
+| 413 | `PAYLOAD_TOO_LARGE` |
 | 422 | `INVOICES_NOT_ELIGIBLE`, `IDEMPOTENCY_KEY_REUSED` |
+| 500 | `INTERNAL_ERROR` |
 | 503 | `SERVICE_UNAVAILABLE`, `TREASURY_STATUS_UNKNOWN` |
 
 ---

@@ -1,0 +1,35 @@
+{
+    "info": {
+        "name": "Pronto pago de facturas",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "variable": [{ "key": "baseUrl", "value": "http://localhost:3000/api" }],
+    "item": [
+        {
+            "name": "Salud",
+            "item": [
+                {
+                    "name": "La API y la base de datos responden",
+                    "request": {
+                        "method": "GET",
+                        "header": [{ "key": "x-correlation-id", "value": "postman-health-0001" }],
+                        "url": "{{baseUrl}}/health"
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "pm.test('El estado es ok', () => pm.expect(pm.response.json()).to.eql({ status: 'ok' }))",
+                                    "pm.test('Devuelve la misma correlación', () => pm.expect(pm.response.headers.get('x-correlation-id')).to.eql('postman-health-0001'))"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

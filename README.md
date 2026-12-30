@@ -35,6 +35,14 @@ Requisitos: Node.js 22.20.0, pnpm 12, PostgreSQL 17 en ejecución y [gitleaks](h
    |---|---|
    | `DATABASE_URL` | `postgresql://USUARIO:CONTRASEÑA@localhost:5432/early_payment?schema=public`. Los caracteres especiales de la contraseña se escriben codificados: `@` es `%40`, `#` es `%23` |
    | `SEED_USER_PASSWORD` | Contraseña que tendrán los tres usuarios de prueba. La base guarda solo su hash |
+   | `BUSINESS_CLOCK_START` | Hora en que arranca el reloj de negocio, con zona horaria: `2026-03-02T10:00:00-05:00` reproduce los ejemplos del enunciado. Con `real` usa la hora actual |
+   | `CORS_ORIGIN` | Dirección del frontend: `http://localhost:4200` |
+   | `PORT` | Opcional. Puerto de la API; si está vacío, 3000 |
+   | `DATABASE_CONNECTION_LIMIT` | Opcional. Conexiones de la API a la base; si está vacío, 10 |
+   | `DATABASE_POOL_TIMEOUT_SECONDS` | Opcional. Segundos que se espera una conexión libre; si está vacío, 2 |
+   | `DATABASE_CONNECT_TIMEOUT_SECONDS` | Opcional. Segundos que se espera al conectar con la base; si está vacío, 3 |
+
+   Para cargar los datos bastan las dos primeras. La API no arranca si falta una variable obligatoria o si alguna es inválida: el error dice cuál, sin mostrar su valor.
 
 2. Instale las dependencias y cargue los datos. `pnpm db:setup` crea la base `early_payment` si no existe:
 
@@ -45,12 +53,22 @@ Requisitos: Node.js 22.20.0, pnpm 12, PostgreSQL 17 en ejecución y [gitleaks](h
 
    Si su usuario de PostgreSQL no tiene permiso para crear bases, pida a un administrador que cree `early_payment` con ese usuario como dueño, por ejemplo en pgAdmin, y repita `pnpm db:setup`.
 
+3. Compile e inicie la API:
+
+   ```bash
+   pnpm build
+   pnpm start
+   ```
+
+   Queda en `http://localhost:3000/api`. Para desarrollar, `pnpm start:dev` la reinicia con cada cambio.
+
 | Comando | Qué hace |
 |---|---|
 | `pnpm db:setup` | Crea la base si no existe, aplica las migraciones y carga el Anexo A. Repetirlo no duplica ni cambia datos |
 | `pnpm db:reset` | **Borra todo el esquema `public` de la base**, lo crea otra vez y carga el Anexo A |
+| `pnpm openapi:generate` | Escribe la documentación de la API en `docs/openapi.json`. No necesita base de datos ni `.env` |
 
-El backend y el frontend se agregan en fases posteriores.
+El frontend se agrega en una fase posterior.
 
 ## Usuarios de prueba
 
@@ -63,6 +81,13 @@ El backend y el frontend se agregan en fases posteriores.
 
 ## Ejemplos de uso
 
+```bash
+curl -i http://localhost:3000/api/health
+```
+
+Responde `200` con `{"status":"ok"}`, o `503` con la cabecera `Retry-After` si la base de datos no está disponible.
+
+La colección [early-payment.postman_collection.json](docs/requests/early-payment.postman_collection.json) se importa en Postman. Su variable `baseUrl` apunta a `http://localhost:3000/api`.
 
 ## Pruebas
 
@@ -73,7 +98,7 @@ pnpm test
 pnpm test:e2e
 ```
 
-Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamado `test`, que crean ellas mismas. No tocan los datos de `public`.
+Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamado `test`, que crean ellas mismas. No tocan los datos de `public`. Fijan su propio reloj y su propia configuración: de `.env` solo toman `DATABASE_URL`.
 
 ## Supuestos
 
@@ -85,7 +110,7 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 4 | Cambio de tasa | Al confirmar se respetan los valores cotizados | RN-11 |
 | 5 | Cotización vencida | Confirmar la rechaza sin escribir; un proceso periódico la pasa a `EXPIRED` | ES-12 pide que no haya efectos |
 | 6 | Cupo al simular | Cotizar no valida el cupo; confirmar sí | Simular no reserva nada |
-| 7 | Reloj configurable | Arranca en la hora fijada y avanza. JWT, reintentos y claves usan la hora real | Con la hora congelada nunca vencería una cotización |
+| 7 | Reloj configurable | `BUSINESS_CLOCK_START` es obligatoria: una fecha con zona horaria, desde la que el reloj avanza, o `real`. JWT, reintentos y claves usan siempre la hora real | Sin valor por defecto, nadie opera con una hora que no eligió. Con la hora congelada nunca vencería una cotización |
 | 8 | Zona horaria | `America/Bogota`, UTC-5 | Coincide con los ejemplos |
 | 9 | Ingreso | No exige JWT ni `Idempotency-Key` | Es la ruta que entrega el token y no cambia datos de negocio |
 | 10 | Documentación de la API | Archivo `docs/openapi.json`, sin ruta publicada | Solo la ruta de salud y el ingreso no exigen JWT |
@@ -99,6 +124,7 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 18 | Rechazos guardados | Si confirmar falla por falta de cupo, repetir con la misma clave devuelve el mismo rechazo aunque luego se libere cupo. Para intentarlo de nuevo se usa una clave nueva | RN-18: misma clave y mismo contenido, misma respuesta |
 | 19 | Momento del pago | Se envía cuando llega la fecha valor y solo en día hábil, también en los reintentos. Mientras espera sigue `CONFIRMED`, o `DISBURSING` si es un reintento. Consultar a tesorería se puede cualquier día. La fecha valor y el neto no cambian | El descuento se calcula desde la fecha valor: pagar antes daría días sin cobrar. RN-11 pide usar los valores de la cotización |
 | 20 | Usuarios de prueba | Su contraseña se define en `.env` y la semilla guarda solo el hash | Así no queda ninguna credencial en el repositorio |
+| 21 | Base de datos caída | La API arranca igual, y la ruta de salud responde `503` hasta que la base vuelva | Se recupera sola, y quien la vigila ve la causa |
 
 ## Limitaciones
 
@@ -106,6 +132,6 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 - La tesorería es simulada y comparte la base de datos local.
 - No hay hora de corte: el día cambia a medianoche de UTC-5. Un banco real suele cerrar los pagos antes.
 - Si un pago falla y sale días después, el proveedor recibe el neto cotizado, sin compensación por la demora. En una operación real lo definiría el contrato.
-- Con la hora fijada por configuración, el reloj vuelve a esa hora al reiniciar el backend. Una cotización anterior al reinicio podría durar más de 15 minutos. Con la hora real no ocurre.
+- Si `BUSINESS_CLOCK_START` es una fecha, el reloj vuelve a ella al reiniciar el backend. Una cotización anterior al reinicio podría durar más de 15 minutos. Con `real` no ocurre.
 
 

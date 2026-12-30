@@ -140,6 +140,58 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 2. Base de NestJS (2026-12-29)
+
+### Configuración, errores, correlación, reloj y salud
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 2 de workflow.md. Antes de planear, lee backend-nestjs.md y sigue sus reglas.
+
+  - No adelantes login, JWT, facturas ni cálculos: son de otras fases.
+  - Cambio una regla: BUSINESS_CLOCK_START es obligatoria, sin valor por defecto. Acepta una fecha con zona horaria o la palabra real. Actualiza business-rules.md y el README.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - La ruta de salud responda 200, y 503 con Retry-After si la base no está disponible.
+  - Los errores tengan el formato estable de business-rules.md, sin detalles internos, y la correlación salga en la respuesta y en los logs.
+  - El reloj arranque en la fecha configurada y avance, o use la hora real si se pide.
+  - La aplicación no arranque si falta una variable obligatoria o es inválida, y diga cuál sin mostrar su valor.
+  - Un comando genere docs/openapi.json, y la colección de Postman pruebe la ruta de salud.
+
+  Al final agrega la fase 2 en AI_USAGE.md, con el formato de la fase 1 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** tener una API que arranque con configuración validada, errores estables, correlación y reloj de negocio, para que las fases siguientes solo agreguen reglas de negocio. La IA partió de mis reglas de backend y de un plan que aprobé después de pedir dos cambios.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Configuración | Validación al arrancar: 3 variables obligatorias para la API y 4 ajustes técnicos con valor por defecto |
+  | Errores | Catálogo de códigos y un único filtro. Agregó `INTERNAL_ERROR` y `CONFLICT`, que mis reglas pedían sin darles código |
+  | Trazabilidad | Correlación en la respuesta, en los errores y en los logs JSON |
+  | Reloj | `ClockService`, que arranca en la fecha configurada y avanza, o usa la hora real |
+  | Salud | `GET /api/health`, con respuestas 200 y 503 |
+  | Documentación | `pnpm openapi:generate` y la colección de Postman con la carpeta de salud |
+  | Pruebas | 26 unitarias y 17 e2e nuevas. En total, 28 y 39 |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Reloj obligatorio | Cambié la regla: `BUSINESS_CLOCK_START` no tiene valor por defecto | Un valor supuesto ocultaría un error de configuración |
+  | Configuración de las pruebas | Pedí que fijen su propio reloj, CORS y configuración, y que de `.env` solo tomen `DATABASE_URL` | Deben dar lo mismo aunque `BUSINESS_CLOCK_START` sea `real` |
+
+- **Cómo lo verifiqué:**
+  - Ejecuté los comandos de la fase y revisé su resultado.
+  - Revisé el esquema de OpenAPI generado en `docs/openapi.json`.
+  - Ejecuté la colección de Postman y guardé en ella los casos de éxito y de error.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -150,6 +202,8 @@ Registro cronológico de las interacciones relevantes.
 | 1 | Hizo las primeras pruebas en una instancia temporal de PostgreSQL, sin consultarme, aunque pedí usar la mía. Mi `.env` estaba vacío en ese momento, pero debió detenerse y avisarme | Yo, al ver el puerto 55432 en un comando | La detuvo, borró sus archivos y repitió las pruebas en `early_payment` |
 | 1 | El plan dejaba `TRUNCATE` permitido en las tablas de auditoría | Yo, al contrastar el plan con RN-20 | Un trigger lo rechaza, con su prueba |
 | 1 | El control de ESLint que configuró la IA detenía los commits con código: se ejecutaba desde la raíz y no encontraba la configuración de `backend/` | Yo, al hacer el primer commit de la fase | ESLint busca la configuración junto a cada archivo |
+| 2 | El plan no aclaraba de dónde tomaban su configuración las pruebas, ni qué variables exigían `db:setup` y `db:reset` | Yo, al revisar el plan | Las pruebas fijan la suya, y la carga de datos exige solo sus dos variables |
+
 
 ## Protección de información
 

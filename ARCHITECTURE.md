@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 1.** Están implementados el modelo de datos, sus restricciones y la semilla (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 2.** Están implementados el modelo de datos, la semilla y la base de la API (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -17,7 +17,19 @@ PostgreSQL 17 con Prisma. Las reglas críticas están en la base, para que se cu
 | La auditoría no se edita ni se borra | Triggers que rechazan `UPDATE`, `DELETE` y `TRUNCATE` en `credit_movement` y `negotiation_event` |
 | El neto cuadra | `CHECK`: neto = valor − descuento − comisión, y mayor que 0 |
 
-_Pendiente: API, worker, tesorería simulada y frontend._
+### API (base implementada)
+
+Un monolito modular con NestJS. Por ahora solo publica la ruta de salud.
+
+| Pieza | Qué garantiza |
+|---|---|
+| Configuración | La API no arranca si falta una variable o es inválida. El error dice cuál, sin mostrar su valor |
+| Reloj de negocio | Una sola fuente de la hora de negocio: arranca en la fecha configurada y avanza, o usa la hora real |
+| Correlación | Acepta `x-correlation-id` si es válido o genera uno. Sale en la respuesta, en los errores y en los logs JSON |
+| Filtro de errores | Es el único que convierte errores en respuestas HTTP. La causa queda en los logs, nunca en la respuesta |
+| Límites de tiempo | Conectar con la base, esperar una conexión libre y la ruta de salud tienen un tiempo máximo |
+
+_Pendiente: reglas de negocio, worker, tesorería simulada y frontend._
 
 ## 2. Decisiones
 

@@ -105,6 +105,7 @@ configuration. `instances × limit + 10 < max_connections`.
 |---|---|
 | `DomainError` | Status and code of the catalog |
 | Validation, malformed JSON | `400 VALIDATION_FAILED` |
+| Body over the size limit | `413 PAYLOAD_TOO_LARGE` |
 | `P2002` not handled | `409`, without the constraint name |
 | Database down, pool or transaction timeout | `503 SERVICE_UNAVAILABLE` with `Retry-After` |
 | Anything else | `500 INTERNAL_ERROR` |

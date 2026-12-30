@@ -12,7 +12,7 @@ One phase at a time. Each phase ends at a checkpoint: report, stop, and wait for
 | 1 | Workspace, quality gates, PostgreSQL, data model, migrations, seed | One command loads Annex A; `db:reset` returns to it after data changes; a bad commit is rejected |
 | 2 | NestJS base: configuration, errors, correlation, clock, health, OpenAPI, Postman collection | Health answers; errors have the stable shape |
 | 3 | Pricing | Annex B, hand vectors, and boundaries are exact |
-| 4 | Authentication and roles | ES-11 (tokens); role checks |
+| 4 | Authentication and roles | ES-11 (tokens); role checks; request limit with `429 TOO_MANY_REQUESTS` and `Retry-After` |
 | 5 | Invoices with eligibility, credit line | RF-01, RF-07; one reason per invoice |
 | 6 | Idempotency module | Replay, reused key, 20 in parallel, rollback |
 | 7 | Quote | ES-02, ES-04 |
