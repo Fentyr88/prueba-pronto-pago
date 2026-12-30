@@ -111,7 +111,8 @@ credit movement and its audit row.
 
 - `amount` is the sum of invoice values, not the net.
 - **Lock order in every transaction:** idempotency record → negotiation → invoices by ascending id
-  → credit line.
+  → credit line. Rows are locked with `FOR NO KEY UPDATE`, which does not block the foreign keys of a
+  new quote, and their data is read in a **separate, later** query.
 - `DISBURSEMENT_DELAY_SECONDS` separates confirming from paying, so cancelling is possible.
 - Payment never starts before the value date: the worker claims a message only when the stored value
   date is today or earlier in business time. Until then the negotiation stays `CONFIRMED`.

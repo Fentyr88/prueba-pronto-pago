@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 7.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia y la cotización (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 8.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización y la confirmación (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -19,7 +19,7 @@ PostgreSQL 17 con Prisma. Las reglas críticas están en la base, para que se cu
 
 ### API (base implementada)
 
-Un monolito modular con NestJS. Por ahora publica las rutas de salud, ingreso, facturas, cupo y cotización.
+Un monolito modular con NestJS. Por ahora publica las rutas de salud, ingreso, facturas, cupo, cotización y confirmación.
 
 | Pieza | Qué garantiza |
 |---|---|
@@ -52,7 +52,7 @@ Funciones puras en `backend/src/pricing/`: reciben la fecha, los festivos y la t
 
 ### Idempotencia (implementada)
 
-Un módulo para todas las escrituras de negocio. Por ahora lo usa la cotización.
+Un módulo para todas las escrituras de negocio. Por ahora lo usan la cotización y la confirmación.
 
 | Tema | Cómo se resuelve |
 |---|---|
@@ -67,12 +67,24 @@ Un módulo para todas las escrituras de negocio. Por ahora lo usa la cotización
 | Tema | Cómo se resuelve |
 |---|---|
 | Todo o nada | Si una factura falla, se rechaza el lote con un motivo por cada factura con problema y no se guarda la negociación |
-| Valores | Se guardan el plazo, la tasa y los montos de cada factura. Confirmar usará esos valores aunque cambie la tasa |
+| Valores | Se guardan el plazo, la tasa y los montos de cada factura. Confirmar usa esos valores aunque cambie la tasa |
 | Vigencia | 15 minutos o el fin de la fecha valor en Bogotá, lo primero. No reserva cupo ni facturas |
 | Registro | El evento con usuario, hora y correlación se guarda en la misma transacción |
 | Conexiones | Cada cotización hace todas sus consultas con una sola conexión, la de su transacción. Así muchas a la vez no se bloquean entre sí |
 
-_Pendiente: confirmación, consulta y cancelación de negociaciones, worker, tesorería simulada y frontend._
+### Confirmación (implementada)
+
+Todo ocurre en una transacción, siempre en el mismo orden: clave, negociación, facturas por identificador y cupo. Así una confirmación puede esperar a otra, pero nunca se esperan mutuamente.
+
+| Tema | Cómo se resuelve |
+|---|---|
+| Cupo | Un solo `UPDATE` que reserva únicamente si alcanza. Si dos compiten, la segunda espera y calcula con el saldo ya actualizado |
+| Facturas | Se bloquean y después, en otra consulta, se leen sus reservas. La que esperó ve la reserva de la primera y responde con el motivo de la factura |
+| Rechazos | Todos ocurren antes de la primera escritura, así que no dejan cambios a medias |
+| Últimas barreras | El `CHECK` del cupo y el índice único de facturas reservadas |
+| Registro | El evento y el movimiento de cupo llevan usuario, hora y correlación |
+
+_Pendiente: consulta y cancelación de negociaciones, worker, tesorería simulada y frontend._
 
 ## 2. Decisiones
 

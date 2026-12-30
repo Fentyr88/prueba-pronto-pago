@@ -847,6 +847,289 @@
             ]
         },
         {
+            "name": "ES-03",
+            "description": "La misma confirmación, con la misma clave: dos veces seguidas y 20 en paralelo. Para repetirla, ejecute antes pnpm db:reset.",
+            "item": [
+                {
+                    "name": "Cotiza INV-004",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 201', () => pm.response.to.have.status(201))",
+                                    "pm.collectionVariables.set('es03FirstId', pm.response.json().id)"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"invoiceIds\": [\n    \"INV-004\"\n  ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Confirma",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.collectionVariables.set('es03Key', pm.variables.replaceIn('{{$guid}}'))"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 202', () => pm.response.to.have.status(202))",
+                                    "pm.collectionVariables.set('es03Response', pm.response.text())"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{es03Key}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{es03FirstId}}/confirm",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{es03FirstId}}", "confirm"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Repite la confirmación con la misma clave",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 202', () => pm.response.to.have.status(202))",
+                                    "pm.test('La respuesta es la misma', () => pm.expect(pm.response.text()).to.eql(pm.collectionVariables.get('es03Response')))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{es03Key}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{es03FirstId}}/confirm",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{es03FirstId}}", "confirm"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Cotiza INV-003",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 201', () => pm.response.to.have.status(201))",
+                                    "pm.collectionVariables.set('es03SecondId', pm.response.json().id)"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"invoiceIds\": [\n    \"INV-003\"\n  ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Consulta el cupo y confirma 20 veces en paralelo",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "const cents = field => Math.round(pm.response.json()[field] * 100)",
+                                    "pm.collectionVariables.set('es03Reserved', cents('reservedAmount'))",
+                                    "const confirm = (id, token, key) => new Promise(resolve => pm.sendRequest({",
+                                    "    url: pm.variables.replaceIn('{{baseUrl}}') + '/negotiations/' + pm.collectionVariables.get(id) + '/confirm',",
+                                    "    method: 'POST',",
+                                    "    header: { Authorization: 'Bearer ' + pm.globals.get(token), 'Idempotency-Key': key }",
+                                    "}, (error, response) => resolve(response)))",
+                                    "const key = pm.variables.replaceIn('{{$guid}}')",
+                                    "Promise.all(Array.from({ length: 20 }, () => confirm('es03SecondId', 'supplier1Token', key))).then(responses => {",
+                                    "    pm.test('Las 20 responden 202', () => pm.expect(responses.every(response => response.code === 202)).to.eql(true))",
+                                    "    pm.test('Las 20 respuestas son iguales', () => pm.expect(new Set(responses.map(response => response.text())).size).to.eql(1))",
+                                    "})"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/credit-lines/P-001",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["credit-lines", "P-001"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "El cupo se reservó una sola vez",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "const cents = field => Math.round(pm.response.json()[field] * 100)",
+                                    "pm.test('Reservado sube 1006.00', () => pm.expect(cents('reservedAmount') - Number(pm.collectionVariables.get('es03Reserved'))).to.eql(100600))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/credit-lines/P-001",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["credit-lines", "P-001"]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
             "name": "ES-04",
             "description": "La misma clave con otro contenido. Ejecute las solicitudes en orden.",
             "item": [
@@ -960,6 +1243,300 @@
                             "raw": "{{baseUrl}}/negotiations",
                             "host": ["{{baseUrl}}"],
                             "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "ES-05",
+            "description": "Dos proveedores confirman a la vez lotes que juntos superan el cupo. Para repetirla, ejecute antes pnpm db:reset.",
+            "item": [
+                {
+                    "name": "El proveedor 1 cotiza INV-012",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 201', () => pm.response.to.have.status(201))",
+                                    "pm.collectionVariables.set('es05FirstId', pm.response.json().id)"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"invoiceIds\": [\n    \"INV-012\"\n  ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "El proveedor 2 cotiza INV-011",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 201', () => pm.response.to.have.status(201))",
+                                    "pm.collectionVariables.set('es05SecondId', pm.response.json().id)"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier2Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"invoiceIds\": [\n    \"INV-011\"\n  ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Consulta el cupo y confirma las dos a la vez",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "const cents = field => Math.round(pm.response.json()[field] * 100)",
+                                    "pm.collectionVariables.set('es05Available', cents('availableAmount'))",
+                                    "const confirm = (id, token, key) => new Promise(resolve => pm.sendRequest({",
+                                    "    url: pm.variables.replaceIn('{{baseUrl}}') + '/negotiations/' + pm.collectionVariables.get(id) + '/confirm',",
+                                    "    method: 'POST',",
+                                    "    header: { Authorization: 'Bearer ' + pm.globals.get(token), 'Idempotency-Key': key }",
+                                    "}, (error, response) => resolve(response)))",
+                                    "Promise.all([confirm('es05FirstId', 'supplier1Token', pm.variables.replaceIn('{{$guid}}')), confirm('es05SecondId', 'supplier2Token', pm.variables.replaceIn('{{$guid}}'))]).then(responses => {",
+                                    "    const rejected = responses.find(response => response.code !== 202)",
+                                    "    pm.test('Solo una se confirma', () => pm.expect(responses.map(response => response.code).sort()).to.eql([202, 409]))",
+                                    "    pm.test('La otra no tiene cupo suficiente', () => pm.expect(rejected.json().code).to.eql('INSUFFICIENT_CREDIT'))",
+                                    "})"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/credit-lines/P-001",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["credit-lines", "P-001"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "El disponible baja una sola vez",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "const cents = field => Math.round(pm.response.json()[field] * 100)",
+                                    "pm.test('Disponible baja 30000.00', () => pm.expect(Number(pm.collectionVariables.get('es05Available')) - cents('availableAmount')).to.eql(3000000))",
+                                    "pm.test('Disponible no es negativo', () => pm.expect(cents('availableAmount')).to.be.at.least(0))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/credit-lines/P-001",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["credit-lines", "P-001"]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "ES-12",
+            "description": "Confirmar una cotización vencida. Ejecute la primera solicitud, reinicie la API con BUSINESS_CLOCK_START=2026-03-02T12:00:00-05:00 y ejecute la segunda.",
+            "item": [
+                {
+                    "name": "1. Cotiza INV-002",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 201', () => pm.response.to.have.status(201))",
+                                    "pm.globals.set('es12Id', pm.response.json().id)"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"invoiceIds\": [\n    \"INV-002\"\n  ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "2. Confirma después de reiniciar la API a las 12:00",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 409', () => pm.response.to.have.status(409))",
+                                    "pm.test('El código es QUOTE_EXPIRED', () => pm.expect(pm.response.json().code).to.eql('QUOTE_EXPIRED'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{es12Id}}/confirm",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{es12Id}}", "confirm"]
                         }
                     },
                     "response": []

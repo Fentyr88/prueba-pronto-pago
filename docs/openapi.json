@@ -359,6 +359,107 @@
                     "negotiations"
                 ]
             }
+        },
+        "/api/negotiations/{id}/confirm": {
+            "post": {
+                "operationId": "NegotiationsController_confirmQuote",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ConfirmedNegotiation"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED or IDEMPOTENCY_KEY_REQUIRED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "NEGOTIATION_NOT_FOUND",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "QUOTE_EXPIRED, NEGOTIATION_NOT_CONFIRMABLE, INSUFFICIENT_CREDIT or REQUEST_IN_PROGRESS",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "INVOICES_NOT_ELIGIBLE or IDEMPOTENCY_KEY_REUSED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Confirm a quote and reserve its credit and invoices",
+                "tags": [
+                    "negotiations"
+                ]
+            }
         }
     },
     "info": {
@@ -498,9 +599,13 @@
                             "UNAUTHENTICATED",
                             "INVALID_CREDENTIALS",
                             "FORBIDDEN",
+                            "NEGOTIATION_NOT_FOUND",
                             "CREDIT_LINE_NOT_FOUND",
                             "ROUTE_NOT_FOUND",
                             "CONFLICT",
+                            "INSUFFICIENT_CREDIT",
+                            "QUOTE_EXPIRED",
+                            "NEGOTIATION_NOT_CONFIRMABLE",
                             "REQUEST_IN_PROGRESS",
                             "PAYLOAD_TOO_LARGE",
                             "INVOICES_NOT_ELIGIBLE",
@@ -815,6 +920,33 @@
                     "totalFee",
                     "totalNet",
                     "invoices"
+                ]
+            },
+            "ConfirmedNegotiation": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "QUOTED",
+                            "CONFIRMED",
+                            "DISBURSING",
+                            "DISBURSED",
+                            "DISBURSEMENT_FAILED",
+                            "CANCELLED",
+                            "CLOSED",
+                            "EXPIRED"
+                        ],
+                        "example": "CONFIRMED"
+                    }
+                },
+                "required": [
+                    "id",
+                    "status"
                 ]
             }
         }

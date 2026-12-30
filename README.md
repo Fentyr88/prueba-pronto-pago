@@ -123,11 +123,24 @@ curl -X POST http://localhost:3000/api/negotiations \
 
 Responde `201` con el desglose por factura, los totales y la vigencia. Si alguna factura no se puede negociar, responde `422` con un motivo por factura.
 
+Para confirmar se usa el `id` de la cotización y otra clave nueva:
+
+```bash
+curl -X POST http://localhost:3000/api/negotiations/ID/confirm \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Idempotency-Key: $(node -p 'crypto.randomUUID()')"
+```
+
+Responde `202` con el estado `CONFIRMED`: el cupo y las facturas quedan reservados. Si se pierde la respuesta, repita con la misma clave.
+
 La colección [early-payment.postman_collection.json](docs/requests/early-payment.postman_collection.json) se importa en Postman. Su variable `baseUrl` apunta a `http://localhost:3000/api`.
 
 Antes de usar la carpeta de ingreso, cree en Postman la variable **global** `seedUserPassword` con la contraseña de los usuarios de prueba. Cada ingreso guarda su token en otra global: `supplier1Token`, `supplier2Token` u `operatorToken`. Las globales no se exportan con la colección. No guarde como ejemplo la respuesta de un ingreso correcto: el token quedaría en el archivo.
 
-Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay una por escenario: `ES-02` y `ES-04`, por ahora. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
+Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay una por escenario: de `ES-02` a `ES-05` y `ES-12`, por ahora. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
+
+- `ES-03` y `ES-05` reservan facturas y cupo. Para repetirlas, ejecute antes `pnpm db:reset`. Si ejecuta `ES-05` sola después de reiniciar los datos, el disponible queda en 20000.00.
+- `ES-12` necesita que pase el tiempo: ejecute su primera solicitud, reinicie la API con `BUSINESS_CLOCK_START` en `2026-03-02T12:00:00-05:00` y ejecute la segunda. Al terminar, vuelva a la hora original.
 
 ## Pruebas
 
@@ -174,6 +187,8 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 28 | Rechazo repetido | Conserva estado, código, mensaje y detalle. La correlación y la hora son las de cada solicitud | Así se encuentra cada solicitud en los logs |
 | 29 | Lote de un solo pagador | Una cotización que mezcla pagadores se rechaza completa, con el motivo `MIXED_PAYERS` | El cupo es del pagador: un lote con dos necesitaría dos cupos |
 | 30 | Cotización repetida | Con la misma clave devuelve la respuesta original, también los segundos restantes de ese momento | RN-18: misma clave y mismo contenido, misma respuesta |
+| 31 | Segunda confirmación con otra clave | Recibe 409 `NEGOTIATION_NOT_CONFIRMABLE`, sin otra reserva | La negociación ya no está en `QUOTED` |
+| 32 | Cotización en el instante de su vencimiento | Ya está vencida, aunque ninguna tarea la haya marcado `EXPIRED` | La respuesta no debe depender de cuándo pase esa tarea |
 
 ## Limitaciones
 

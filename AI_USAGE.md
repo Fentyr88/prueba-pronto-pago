@@ -468,6 +468,65 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 8. Confirmación atómica (2026-12-30)
+
+### Reservar el cupo y las facturas en una sola operación
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 8 de workflow.md. Antes de planear, lee backend-nestjs.md y business-rules.md, secciones 3, 4, 5, 7 y 8, y sigue sus reglas.
+
+  - Una ruta para confirmar una cotización (RF-03). En una sola transacción reserva el cupo y las facturas, y deja la negociación en CONFIRMED.
+  - Usa la idempotencia y la elegibilidad que ya existen, siempre con la conexión de la transacción.
+  - El cupo se protege en la base, sin bloqueos en memoria.
+  - No adelantes el pago ni su mensaje, la cancelación, las consultas de negociaciones ni la tarea que vence cotizaciones.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - ES-03: la misma confirmación dos veces y 20 en paralelo den la misma respuesta y una sola reserva.
+  - ES-05: dos proveedores confirman a la vez INV-012 e INV-011. Una se confirma, la otra recibe INSUFFICIENT_CREDIT y el disponible queda en 20000.00.
+  - ES-12: una cotización vencida responda QUOTE_EXPIRED, sin efectos.
+  - Dos claves distintas para la misma cotización hagan una sola reserva.
+  - Dos cotizaciones con una factura en común, confirmadas a la vez: una se confirma y la otra recibe el motivo de la factura, nunca un error 500.
+  - Un rechazo no deje nada a medias: ni cupo, ni facturas, ni cambio de estado.
+  - Si algo falla antes de terminar, no quede ni la clave ni la reserva.
+  - Si la tasa cambia después de cotizar, se usen los valores guardados en la cotización.
+  - La negociación de otro proveedor responda el mismo 404 que una inexistente.
+  - El cambio de estado y el movimiento de cupo queden registrados, con quién, cuándo y correlación.
+  - README, OpenAPI y la colección de Postman queden al día, con ES-03, ES-05 y ES-12.
+
+  Al final agrega la fase 8 en AI_USAGE.md, con el formato de la fase 7 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** que confirmar reserve todo o nada, aunque compitan muchas solicitudes (RF-03, ES-03, ES-05 y ES-12). La IA partió de la cotización, la elegibilidad y la idempotencia de las fases anteriores, y de un plan que aprobé con dos ajustes.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Confirmación | `POST /api/negotiations/:id/confirm`, que responde sin esperar el pago |
+  | Cupo | Un `UPDATE` condicional que reserva solo si alcanza, y su movimiento |
+  | Facturas | Bloqueo en orden, y una segunda revisión con los valores de la cotización |
+  | Documentación | OpenAPI, README y las carpetas de Postman de ES-03, ES-05 y ES-12 |
+  | Pruebas | 9 e2e nuevas. En total, 91 unitarias y 116 e2e. La colección de Postman pasó con Newman, 57 de 57 comprobaciones |
+  | Errores puestos a propósito | Sin la condición del cupo falló la prueba de ES-05. Sin el bloqueo de facturas, o leyendo sus reservas antes de esperar, falló la de la factura en común |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Lectura de las reservas | Pedí leerlas en una consulta aparte, después de bloquear las facturas | En la misma consulta, la que esperó podría ver los datos de antes de esperar |
+  | Reloj de ES-12 en Postman | Pedí reiniciar la API con una hora fija, 12:00, en lugar de "16 minutos después" | Así el resultado no depende de la hora en que se cotizó |
+
+- **Cómo lo verifiqué:**
+  - Ejecuté manualmente las pruebas de la fase y revisé su resultado.
+  - Ejecuté la colección de Postman, con ES-03, ES-05 y ES-12, y revisé las respuestas.
+  - Revisé el código de la confirmación y de la reserva del cupo, y sus pruebas.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -481,6 +540,8 @@ Registro cronológico de las interacciones relevantes.
 | 2 | El plan no aclaraba de dónde tomaban su configuración las pruebas, ni qué variables exigían `db:setup` y `db:reset` | Yo, al revisar el plan | Las pruebas fijan la suya, y la carga de datos exige solo sus dos variables |
 | 4 | La regla de idempotencia que escribió la IA no decía qué hacer con las respuestas 413 y 429, y el plan tampoco | Yo, al revisar el plan | No se guardan con la clave, y se reintenta con la misma |
 | 7 | El plan no aclaraba con qué conexión consultaría la evaluación del lote. Con una distinta a la de la transacción, varias cotizaciones a la vez se bloquearían entre sí | Yo, al revisar el plan | Usa solo la de la transacción, con una prueba de 20 cotizaciones a la vez |
+| 8 | El plan no aclaraba que las reservas de las facturas se leen después de bloquearlas, en otra consulta | Yo, al revisar el plan | Consulta aparte, con una prueba que falla si se leen antes |
+| 8 | Su primera prueba de dos cotizaciones con una factura en común pasaba aunque se quitara el bloqueo: dependía del azar | La IA, al quitar el bloqueo a propósito | La prueba detiene la primera confirmación hasta que la segunda está esperando |
 
 
 ## Protección de información
