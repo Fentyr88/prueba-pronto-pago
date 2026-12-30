@@ -1,0 +1,194 @@
+# Arquitectura
+
+> **Estado: diseño propuesto (fase 0).** Nada de esto está implementado aún. Cada fase confirma o corrige su parte.
+
+## 1. Vista local
+
+_Pendiente. Se completa con lo que esté implementado y corra en la máquina._
+
+## 2. Decisiones
+
+Responden a la sección 7 del enunciado.
+
+| # | Decisión | Elección | Por qué |
+|---|---|---|---|
+| 1 | Persistencia | PostgreSQL. Transacción, `CHECK` e índice único parcial | El núcleo es transaccional: cupo, facturas, clave y mensaje se guardan juntos o no se guardan |
+| 2 | Idempotencia | Clave, hash y respuesta en la misma transacción que el efecto. 24 horas | Si algo falla no queda una clave sin efecto, ni un efecto sin clave |
+| 3 | Concurrencia del cupo | `UPDATE` condicional más `CHECK` | No depende de la memoria del proceso: sirve con varias instancias |
+| 4 | Pago único | Referencia fija por negociación, única en tesorería. Consultar antes de volver a pagar | No existe una transacción común con un sistema externo |
+| 5 | Reinicio a mitad de un desembolso | El intento se guarda antes de llamar. Al vencer su reserva temporal, el mensaje se entrega otra vez y se consulta primero | Ni se pierde ni se paga dos veces |
+| 6 | Cambio de tasa | Se usan los valores cotizados | RN-11 |
+| 7 | Cambio de día | El día cambia a medianoche de UTC-5. La cotización vence a los 15 minutos o al terminar su fecha valor, lo que ocurra primero: la de las 23:59 de un día hábil vence a las 00:00, y la de un sábado conserva sus 15 minutos. El pago sale al llegar la fecha valor y solo en día hábil, también en los reintentos | Con otra fecha valor cambian el plazo y el descuento, y los montos cotizados ya no corresponderían. Pagar antes de esa fecha daría días sin cobrar |
+| 8 | AWS | API en Fargate; pagos y tareas con SQS, Lambda y Scheduler. Ver la sección 4 | Cada servicio cubre una necesidad concreta, y no queda un proceso encendido entre pagos |
+
+### Alternativas descartadas
+
+| Alternativa | Motivo |
+|---|---|
+| Redis para las claves | No comparte transacción con PostgreSQL |
+| RabbitMQ o SQS local | El outbox ya da entrega al menos una vez, sin otro componente |
+| Bloqueos en memoria | Fallan con más de una instancia |
+| WebSockets | Consultar cada 2 segundos mientras no haya estado final es suficiente |
+| Caché de datos | El cupo y los estados deben estar siempre al día, y el volumen no la justifica |
+| Cookies `HttpOnly` para el JWT | Protegen mejor ante un XSS, pero exigen protección contra CSRF. Se prefirió un ingreso simple con un token de 30 minutos; en producción se usarían |
+
+## 3. Seguridad, errores y trazabilidad
+
+- **Seguridad:** JWT de corta duración, roles en el backend y propiedad dentro de cada consulta. Un recurso ajeno responde igual que uno inexistente.
+- **Errores:** un solo formato con código, mensaje, detalle por campo o factura y correlación.
+- **Trazabilidad:** el identificador de correlación une la solicitud, los logs, el mensaje y la auditoría. Las tablas de auditoría rechazan cambios y borrados.
+
+## 4. Vista de producción en AWS
+
+```mermaid
+flowchart TB
+    PR[Proveedor] -->|usa| WEB
+    OP[Operador del banco] -->|usa| WEB
+    WEB[Angular en el navegador<br/>vistas según el rol]
+    COG[Cognito<br/>gestor de identidades]
+    CF[Route 53 + CloudFront + WAF]
+    S3[S3]
+    subgraph VPC[VPC en 2 zonas]
+        subgraph PUB[Subred pública]
+            ALB[Balanceador ALB]
+            NAT[NAT Gateway]
+        end
+        subgraph APP[Subred privada: aplicación]
+            API[ECS Fargate: API]
+            LT[Lambda: tareas]
+            LP[Lambda: pagos]
+        end
+        subgraph DAT[Subred privada: datos]
+            DB[(RDS PostgreSQL<br/>Multi-AZ)]
+        end
+    end
+    SCH[EventBridge Scheduler]
+    SQS[SQS: pagos]
+    DLQ[SQS: cola de fallidos]
+    SQM[SQS: correos]
+    LM[Lambda: correos]
+    SES[SES<br/>avisa al proveedor y al operador]
+    TS[Tesorería del banco]
+    WEB <-->|ingreso y JWT| COG
+    WEB <-->|HTTPS| CF
+    CF <-->|archivos de Angular| S3
+    CF <-->|solicitudes y respuestas| ALB
+    ALB <-->|reparte| API
+    API <-->|lee y guarda| DB
+    SCH -->|cada minuto| LT
+    LT <-->|mensajes pendientes| DB
+    LT -->|publica| SQS
+    LT -->|publica| SQM
+    SQS -->|activa| LP
+    SQS -->|falla siempre| DLQ
+    LP <-->|intentos, estado y cupo| DB
+    LP <-->|consulta o paga| NAT
+    NAT <-->|TLS, IP fijas| TS
+    SQM -->|activa| LM
+    LM -->|envía| SES
+```
+
+Secrets Manager, IAM y CloudWatch se usan en todos los componentes y no se dibujan para que el diagrama se lea.
+
+La red separa lo público de lo privado. Desde internet solo se llega a CloudFront; el balanceador acepta tráfico de CloudFront, la API solo del balanceador y la base solo de la API y las Lambdas.
+
+### Flujo de un pago
+
+1. La API confirma y guarda estado, cupo y mensaje en una sola transacción. Responde sin esperar el pago.
+2. Cada minuto, la Lambda de tareas publica en SQS los mensajes pendientes cuya fecha valor ya llegó.
+3. SQS activa la Lambda de pagos. Consulta a tesorería si ya hubo un intento, y paga con la referencia fija solo si es día hábil; si no lo es, el pago queda programado para el siguiente.
+4. Si tesorería falla, el siguiente intento se programa en la tabla de mensajes. Si la Lambda cae, SQS entrega el mensaje otra vez. Si falla siempre, pasa a la cola de fallidos y suena una alarma.
+5. Al terminar en `DISBURSED` o `DISBURSEMENT_FAILED`, el aviso se guarda junto con el cambio de estado y se publica en la cola de correos. SES avisa al proveedor del pago, y al operador de la falla.
+
+Los correos van en otra cola: si SES falla, el pago no se afecta. El aviso enlaza a la plataforma y no incluye datos bancarios.
+
+SQS puede repetir un mensaje. El pago único depende de lo mismo que en local: estado, consulta previa y referencia única.
+
+### Qué cambia frente a la vista local
+
+La tabla de mensajes se mantiene, porque se guarda junto con la confirmación y SQS no comparte esa transacción. Lo que cambia es quién la revisa: en local, un worker dentro de NestJS; en AWS, Scheduler, SQS y Lambda, sin un proceso encendido entre pagos. Las reglas de negocio son el mismo código.
+
+El ingreso también cambia: en local lo resuelve la API con usuarios de prueba; en AWS, Cognito. La API sigue comprobando el JWT, el rol y a qué proveedor pertenece cada recurso. Los correos son solo de esta vista: en local no se envían.
+
+### Servicios
+
+| Servicio | Para qué |
+|---|---|
+| CloudFront, WAF y S3 | Publicar Angular y filtrar tráfico abusivo |
+| Route 53 y Certificate Manager | Dominio propio y certificado para HTTPS |
+| Cognito | Gestor de identidades: usuarios, contraseñas, doble factor y roles; entrega el JWT. Se podría usar otro gestor de identidades |
+| ALB | Repartir solicitudes y retirar instancias que no responden a la ruta de salud |
+| ECS Fargate | Ejecutar la API, que debe responder siempre, sin administrar servidores |
+| EventBridge Scheduler | Activar las tareas: publicar pagos, vencer cotizaciones y borrar claves vencidas |
+| SQS y cola de fallidos | Entregar los pagos, repetir si la Lambda cae y apartar los que fallan siempre |
+| Lambda | Ejecutar pagos, tareas y correos solo cuando hay trabajo. Con concurrencia limitada, para no agotar las conexiones de la base |
+| SES | Enviar los avisos por correo desde un dominio verificado |
+| NAT Gateway | Dar salida a la red privada, sin permitir entradas. Uno por zona, con IP fijas que el banco puede autorizar |
+| RDS PostgreSQL Multi-AZ | Las mismas garantías que en local, con respaldo y conmutación |
+| Secrets Manager | Credenciales fuera del código, con rotación |
+| IAM | Un rol por componente con los permisos mínimos. Por ejemplo, solo la Lambda de pagos lee la credencial de tesorería |
+| ECR | Guardar las imágenes de Docker de la API y de las Lambdas |
+| CloudFormation | Crear y actualizar toda la infraestructura desde archivos versionados |
+| CloudWatch y SNS | Logs con correlación, métricas y alarmas; SNS las envía al equipo de soporte |
+
+### Despliegue recomendado
+
+Para desplegar en producción recomiendo este proceso de CI/CD, con GitHub Actions. No forma parte de esta entrega.
+
+**CI (integración continua):** en cada cambio, comprueba el código y genera los artefactos.
+
+| # | Etapa | Con qué | Se detendría si |
+|---|---|---|---|
+| 1 | Instalar dependencias y compilar | pnpm, NestJS y Angular | El código no compila |
+| 2 | Pruebas y cobertura | Jest y Vitest | Falla una prueba o la cobertura baja del mínimo |
+| 3 | Análisis estático del código | ESLint y SonarQube | Hay errores, código duplicado o complejidad excesiva |
+| 4 | Análisis de seguridad | Snyk y gitleaks | Hay una vulnerabilidad grave o un secreto |
+| 5 | Generar los artefactos | Docker y ECR | Falla la construcción |
+
+Los artefactos son las imágenes de la API y de las Lambdas, que se guardan en ECR, y los archivos compilados de Angular. Todos se identifican con el hash del commit.
+
+**CD (entrega continua):** toma esos artefactos y los publica, sin volver a compilar.
+
+| # | Etapa | Con qué | Se detendría si |
+|---|---|---|---|
+| 6 | Desplegar en el ambiente de pruebas | Migraciones, CloudFormation y Angular en S3 | Falla una migración o no responde la ruta de salud |
+| 7 | Probar el ambiente | Pruebas e2e de los flujos principales | Falla un flujo |
+| 8 | Aprobar | Una persona | Nadie aprueba |
+| 9 | Desplegar en producción | Los mismos artefactos ya probados | No responde la ruta de salud |
+
+- GitHub Actions entraría a AWS con un rol temporal de IAM, sin claves guardadas.
+- ECS cambiaría las instancias de a poco y volvería a la versión anterior si la nueva no responde a la ruta de salud.
+- Las migraciones deberían ser compatibles con la versión anterior, para poder volver atrás.
+
+### Servicios descartados
+
+| Descartado | Motivo |
+|---|---|
+| Worker siempre encendido en Fargate | Pasaría casi todo el tiempo sin trabajo: los pagos son pocos y solo salen en día hábil |
+| API Gateway | El ALB ya recibe las solicitudes, y la API valida el JWT y los roles |
+| Step Functions | Los pasos y reintentos del pago ya se controlan con los estados en la base |
+| DynamoDB | Obligaría a rehacer la reserva atómica sin mejorar el caso |
+| EKS | Complejidad de operación sin beneficio para una API y tres funciones |
+
+
+
+_Pendiente, fase 18: escalabilidad, métricas y alarmas concretas._
+
+## 5. Fallas y respuesta
+
+| Falla | Respuesta de la solución |
+|---|---|
+| Tesorería paga y la respuesta se pierde | Resultado desconocido; se consulta por referencia antes de reintentar |
+| El proceso cae durante un pago | El mensaje se entrega otra vez y primero se consulta |
+| El mensaje llega dos veces | El estado y la referencia única impiden otro pago |
+| Dos confirmaciones compiten por el cupo | El `UPDATE` condicional acepta una; la otra recibe `INSUFFICIENT_CREDIT` |
+| El cliente reenvía por falla de red | La misma clave devuelve la respuesta guardada |
+| No se puede enviar un correo (solo AWS) | Está en otra cola: se reintenta sin afectar el pago |
+| La base de datos no responde | `503` con `Retry-After`; no quedan cambios parciales |
+| El operador cierra una negociación ya pagada | Se consulta antes de cerrar y se rechaza |
+
+## 6. Riesgos y mejoras para producción
+
+- La garantía de pago único exige que la tesorería real rechace referencias repetidas. Hay que confirmar en el contrato si las rechaza, por cuánto tiempo las recuerda y si "no encontrado" es una respuesta definitiva.
+- Falta una conciliación diaria entre los pagos del banco y los registrados aquí. Detectaría cualquier diferencia que escape a los demás controles. En la prueba no se implementa, porque la tesorería es simulada.
+- El JWT en `sessionStorage` queda expuesto ante un XSS. En producción se usaría Cognito y cookies `HttpOnly`.
