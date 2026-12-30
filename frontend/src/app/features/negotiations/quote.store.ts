@@ -6,7 +6,7 @@ import { AsyncState, toAsyncState } from '../../core/async-state'
 import { PendingOperationService } from '../../core/pending-operation.service'
 import { CreditLine } from '../invoices/invoices.models'
 import { InvoicesService } from '../invoices/invoices.service'
-import { ConfirmedNegotiation, Quote } from './negotiations.models'
+import { NegotiationResult, Quote } from './negotiations.models'
 import { NegotiationsService } from './negotiations.service'
 import { countDown } from './quote-countdown'
 
@@ -21,10 +21,13 @@ export class QuoteStore {
     private readonly confirmations = new Subject<string>()
     private readonly quoteId = signal('')
     private readonly quoteState = signal<AsyncState<Quote>>({ status: 'loading' })
-    private readonly confirmationState = signal<AsyncState<ConfirmedNegotiation>>({
+    private readonly confirmationState = signal<AsyncState<NegotiationResult>>({
         status: 'idle',
     })
 
+    private readonly hasNoChanges = signal(false)
+
+    readonly isUnchanged = this.hasNoChanges.asReadonly()
     readonly quote = this.quoteState.asReadonly()
     readonly confirmation = this.confirmationState.asReadonly()
 
@@ -65,16 +68,16 @@ export class QuoteStore {
     constructor() {
         this.loads
             .pipe(
-                switchMap(id => this.negotiationsService.getQuote(id).pipe(toAsyncState)),
+                switchMap(id => this.negotiationsService.getNegotiation(id).pipe(toAsyncState)),
                 takeUntilDestroyed(),
             )
             .subscribe(state => this.applyLoad(state))
         this.confirmations
             .pipe(
                 exhaustMap(id =>
-                    this.negotiationsService
-                        .confirmQuote(id, this.startOperation(id))
-                        .pipe(toAsyncState),
+                    this.pendingOperations.send({ type: 'confirm', negotiationId: id }, key =>
+                        this.negotiationsService.requestAction('confirm', id, key),
+                    ),
                 ),
                 takeUntilDestroyed(),
             )
@@ -83,14 +86,13 @@ export class QuoteStore {
 
     open(id: string): void {
         this.quoteId.set(id)
-        if (this.findPendingKey(id)) {
+        this.hasNoChanges.set(false)
+        if (this.pendingOperations.findBlocking()?.negotiationId === id) {
             this.quoteState.set({ status: 'idle' })
             this.confirmationState.set({ status: 'error', error: UNKNOWN_RESULT })
             return
         }
-        this.quoteState.set({ status: 'loading' })
-        this.confirmationState.set({ status: 'idle' })
-        this.load()
+        this.reopen()
     }
 
     load(): void {
@@ -98,13 +100,19 @@ export class QuoteStore {
     }
 
     confirm(): void {
+        this.hasNoChanges.set(false)
         this.confirmations.next(this.quoteId())
     }
 
-    abandon(): void {
-        if (this.findPendingKey(this.quoteId())) {
-            this.pendingOperations.finish()
-        }
+    continue(): void {
+        this.pendingOperations.release()
+        this.reopen()
+    }
+
+    private reopen(): void {
+        this.quoteState.set({ status: 'loading' })
+        this.confirmationState.set({ status: 'idle' })
+        this.load()
     }
 
     private getQuoteView({ status }: Quote, isConfirming: boolean): QuoteView {
@@ -115,29 +123,11 @@ export class QuoteStore {
         return hasExpired && !isConfirming ? 'expired' : 'open'
     }
 
-    private findPendingKey(negotiationId: string): string | null {
-        const operation = this.pendingOperations.find()
-        return operation?.type === 'confirm' && operation.negotiationId === negotiationId
-            ? operation.key
-            : null
-    }
-
-    private startOperation(negotiationId: string): string {
-        const pendingKey = this.findPendingKey(negotiationId)
-        if (pendingKey) {
-            return pendingKey
-        }
-        const key = crypto.randomUUID()
-        this.pendingOperations.save({ type: 'confirm', key, negotiationId })
-        return key
-    }
-
-    private applyConfirmation(state: AsyncState<ConfirmedNegotiation>): void {
+    private applyConfirmation(state: AsyncState<NegotiationResult>): void {
         this.confirmationState.set(state)
         const isAnswered =
             state.status === 'success' || (state.status === 'error' && !isUnresolved(state.error))
         if (isAnswered) {
-            this.abandon()
             this.load()
         }
     }
@@ -155,11 +145,18 @@ export class QuoteStore {
 
     private applyKnownStatus({ status, remainingSeconds }: Quote): void {
         const canStillBeConfirmed = status === 'QUOTED' && remainingSeconds > 0
-        if (!canStillBeConfirmed) {
-            this.abandon()
+        if (canStillBeConfirmed) {
+            this.hasNoChanges.set(this.view() === 'unresolved')
+            return
         }
-        if (!canStillBeConfirmed || this.view() === 'unresolved') {
-            this.confirmationState.set({ status: 'idle' })
+        this.finishConfirmation()
+        this.confirmationState.set({ status: 'idle' })
+    }
+
+    private finishConfirmation(): void {
+        const operation = this.pendingOperations.find()
+        if (operation?.type === 'confirm' && operation.negotiationId === this.quoteId()) {
+            this.pendingOperations.finish()
         }
     }
 }

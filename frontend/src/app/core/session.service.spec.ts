@@ -62,7 +62,7 @@ describe('SessionService', () => {
             const session = TestBed.inject(SessionService)
             const pendingOperations = TestBed.inject(PendingOperationService)
             session.start(LOGIN)
-            pendingOperations.save({ type: 'confirm', key: 'key', negotiationId: 'quote-1' })
+            pendingOperations.start({ type: 'confirm', negotiationId: 'quote-1' })
 
             session.end(reason)
             session.start({ ...LOGIN, user: { ...LOGIN.user, email: nextEmail } })

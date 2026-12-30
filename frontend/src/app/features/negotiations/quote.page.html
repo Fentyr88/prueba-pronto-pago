@@ -4,21 +4,13 @@
 @let quote = store.quote(); @let confirmation = store.confirmation();
 @let credit = store.creditLine(); @let view = store.view();
 @if (view === 'unresolved') {
-    <section
-        aria-labelledby="unresolved-title"
-        class="rounded-lg border border-line bg-notice-soft p-4"
-    >
-        <h2 id="unresolved-title" class="font-bold">{{ unresolvedText().title }}</h2>
-        <p class="my-2">{{ unresolvedText().message }}</p>
-        <div class="flex flex-wrap gap-3">
-            <button type="button" class="button-primary" (click)="store.load()">
-                Consultar el estado
-            </button>
-            <button type="button" class="button-secondary" (click)="store.confirm()">
-                Reintentar con la misma clave
-            </button>
-        </div>
-    </section>
+    <app-unresolved-operation
+        [text]="unresolvedText()"
+        [isUnchanged]="store.isUnchanged()"
+        (checked)="store.load()"
+        (repeated)="store.confirm()"
+        (continued)="store.continue()"
+    />
 }
 
 <app-load-status loadingText="Consultando…" [state]="quote" (retry)="store.load()" />
@@ -36,6 +28,7 @@
     <section class="mb-4 rounded-lg border border-line bg-surface p-4">
         <h2 class="font-bold">{{ result().title }}</h2>
         <p>{{ result().message }}</p>
+        <a class="button-primary mt-3" [routerLink]="['/negotiations', id()]">Ver la negociación</a>
     </section>
 }
 @if (view === 'expired' && quote.status === 'success') {
@@ -71,7 +64,5 @@
     <app-quote-breakdown [quote]="quote.value" />
 }
 @if (view !== 'unresolved' && confirmation.status !== 'loading') {
-    <button type="button" class="button-secondary mt-4" (click)="returnToInvoices()">
-        Volver a las facturas
-    </button>
+    <a class="button-secondary mt-4" routerLink="/invoices">Volver a las facturas</a>
 }

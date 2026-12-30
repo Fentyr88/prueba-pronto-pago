@@ -4,9 +4,14 @@ import { answerError, routeApi, signIn, simulateApi, UserName } from './simulate
 const HALF_HOUR_MILLISECONDS = 30 * 60 * 1000
 
 const SCREENS: { user: UserName; heading: string; ownPath: string; otherPath: string }[] = [
-    { user: 'proveedor1', heading: 'Facturas', ownPath: '/invoices', otherPath: '/operator' },
-    { user: 'proveedor2', heading: 'Facturas', ownPath: '/invoices', otherPath: '/operator' },
-    { user: 'operador', heading: 'Operador', ownPath: '/operator', otherPath: '/invoices' },
+    { user: 'proveedor1', heading: 'Facturas', ownPath: '/invoices', otherPath: '/login' },
+    { user: 'proveedor2', heading: 'Facturas', ownPath: '/invoices', otherPath: '/login' },
+    {
+        user: 'operador',
+        heading: 'Negociaciones',
+        ownPath: '/negotiations',
+        otherPath: '/invoices',
+    },
 ]
 
 for (const { user, heading, ownPath, otherPath } of SCREENS) {

@@ -2,8 +2,8 @@ import { inject, Injectable, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
 import { Router } from '@angular/router'
 import { exhaustMap, Subject } from 'rxjs'
-import { isUnresolved, UNKNOWN_RESULT } from '../../core/api-error'
-import { AsyncState, toAsyncState } from '../../core/async-state'
+import { UNKNOWN_RESULT } from '../../core/api-error'
+import { AsyncState } from '../../core/async-state'
 import { PendingOperationService } from '../../core/pending-operation.service'
 import { Quote } from './negotiations.models'
 import { NegotiationsService } from './negotiations.service'
@@ -27,9 +27,9 @@ export class QuoteRequestStore {
         this.requests
             .pipe(
                 exhaustMap(invoiceIds =>
-                    this.negotiationsService
-                        .createQuote(invoiceIds, this.startOperation(invoiceIds))
-                        .pipe(toAsyncState),
+                    this.pendingOperations.send({ type: 'quote', invoiceIds }, key =>
+                        this.negotiationsService.createQuote(invoiceIds, key),
+                    ),
                 ),
                 takeUntilDestroyed(),
             )
@@ -49,24 +49,11 @@ export class QuoteRequestStore {
         return operation?.type === 'quote' ? operation.invoiceIds : []
     }
 
-    private startOperation(invoiceIds: string[]): string {
-        const operation = this.pendingOperations.find()
-        if (operation?.type === 'quote' && operation.invoiceIds.join() === invoiceIds.join()) {
-            return operation.key
-        }
-        const key = crypto.randomUUID()
-        this.pendingOperations.save({ type: 'quote', key, invoiceIds })
-        return key
-    }
-
     private applyState(state: AsyncState<Quote>): void {
         this.requestState.set(state)
         if (state.status === 'success') {
-            this.pendingOperations.finish()
             this.reset()
             void this.router.navigate(['/quotes', state.value.id])
-        } else if (state.status === 'error' && !isUnresolved(state.error)) {
-            this.pendingOperations.finish()
         }
     }
 }

@@ -1,0 +1,75 @@
+<h1 class="mb-4 text-2xl font-bold">Negociaciones</h1>
+
+@if (isOperator()) {
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+        <label for="status" class="font-semibold">Estado</label>
+        <select
+            #filter
+            id="status"
+            class="min-h-11 rounded-md border border-control bg-surface px-3"
+            (change)="filterByStatus(filter.value)"
+        >
+            <option value="" [selected]="!currentStatus()">Todos</option>
+            @for (option of statuses; track option) {
+                <option [value]="option" [selected]="option === currentStatus()">
+                    {{ statusTexts[option].title }}
+                </option>
+            }
+        </select>
+    </div>
+}
+
+@let list = negotiations();
+<app-load-status
+    loadingText="Cargando negociaciones…"
+    [state]="list"
+    (retry)="retries.set(retries() + 1)"
+/>
+@if (list.status === 'success') {
+    <ul class="flex flex-col gap-3">
+        @for (negotiation of list.value.items; track negotiation.id) {
+            <li class="rounded-lg border border-line bg-surface p-4">
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h2>
+                        <a
+                            class="inline-flex min-h-11 items-center font-bold text-primary underline"
+                            [routerLink]="['/negotiations', negotiation.id]"
+                        >
+                            Negociación del
+                            {{
+                                negotiation.quotedAt | date: 'dd/MM/yyyy, HH:mm' : businessUtcOffset
+                            }}
+                        </a>
+                    </h2>
+                    <app-status-badge [status]="negotiation.status" />
+                </div>
+                <dl class="grid grid-cols-2 gap-3 md:grid-cols-3">
+                    <div>
+                        <dt class="text-sm text-muted">Total</dt>
+                        <dd>{{ negotiation.totalAmount | currency: 'USD' : 'code' }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-sm text-muted">Neto</dt>
+                        <dd class="font-bold">
+                            {{ negotiation.totalNet | currency: 'USD' : 'code' }}
+                        </dd>
+                    </div>
+                    @if (isOperator()) {
+                        <div>
+                            <dt class="text-sm text-muted">Proveedor</dt>
+                            <dd>{{ negotiation.supplierId }}</dd>
+                        </div>
+                    }
+                </dl>
+            </li>
+        } @empty {
+            <li class="rounded-lg border border-line bg-surface p-4">No hay negociaciones.</li>
+        }
+    </ul>
+}
+<app-pagination
+    [page]="currentPage()"
+    [pageSize]="pageSize"
+    [total]="total()"
+    (pageChange)="openPage($event)"
+/>

@@ -5,7 +5,7 @@ const ROOT_ENVIRONMENT_FILE = '../.env'
 const SCREENS = [
     { email: 'proveedor1@demo.test', content: /INV-001/ },
     { email: 'proveedor2@demo.test', content: /INV-010/ },
-    { email: 'operador@demo.test', content: /Operador/ },
+    { email: 'operador@demo.test', content: /Negociaciones/ },
 ]
 
 test('the three users sign in against the real API', async ({ page }) => {

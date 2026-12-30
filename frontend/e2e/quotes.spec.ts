@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
 import { expect, Page, Route, test } from '@playwright/test'
+import { expectAccessibleAndNarrow } from './accessibility'
 import {
     answerError,
     createInvoice,
@@ -10,7 +10,6 @@ import {
 } from './simulated-api'
 
 const FIFTEEN_MINUTES = 900
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
 const QUOTE = {
     supplierId: 'S-001',
@@ -142,15 +141,6 @@ const confirmedResult = (page: Page) =>
 
 const hasPendingOperation = (page: Page) =>
     page.evaluate(() => sessionStorage.getItem('early-payment.pending-operation') !== null)
-
-const expectAccessibleAndNarrow = async (page: Page) => {
-    const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
-    expect(violations).toEqual([])
-    const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    expect(overflow).toBe(0)
-}
 
 test('the quote shows the amounts, terms and value date of the backend', async ({ page }) => {
     await simulateNegotiations(page)

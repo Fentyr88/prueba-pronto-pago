@@ -34,7 +34,44 @@ export interface Quote {
     invoices: QuotedInvoice[]
 }
 
-export interface ConfirmedNegotiation {
+export type TreasuryEventType =
+    | 'PAYMENT_TRANSIENT_ERROR'
+    | 'PAYMENT_REJECTED'
+    | 'PAYMENT_RESULT_UNKNOWN'
+    | 'LOOKUP_PAID'
+    | 'LOOKUP_NOT_PAID'
+    | 'LOOKUP_UNANSWERED'
+
+export interface TimelineEvent {
+    type: NegotiationStatus | TreasuryEventType
+    fromStatus: NegotiationStatus | null
+    actor: string
+    occurredAt: string
+}
+
+export interface Negotiation extends Quote {
+    supplierId: string
+    treasuryPaymentId: string | null
+    events: TimelineEvent[]
+}
+
+export interface NegotiationSummary {
+    id: string
+    status: NegotiationStatus
+    supplierId: string
+    quotedAt: string
+    totalAmount: string
+    totalNet: string
+}
+
+export interface NegotiationPage {
+    items: NegotiationSummary[]
+    total: number
+}
+
+export type NegotiationAction = 'cancel' | 'retry' | 'close'
+
+export interface NegotiationResult {
     id: string
     status: NegotiationStatus
 }

@@ -28,7 +28,14 @@ const MESSAGES: Partial<Record<string, string>> = {
     INSUFFICIENT_CREDIT: 'El cupo disponible no alcanza para estas facturas.',
     QUOTE_EXPIRED: 'La cotización venció.',
     NEGOTIATION_NOT_CONFIRMABLE: 'La cotización ya no se puede confirmar.',
-    NEGOTIATION_NOT_FOUND: 'No encontramos esta cotización.',
+    NEGOTIATION_NOT_FOUND: 'No encontramos esta negociación.',
+    NEGOTIATION_NOT_CANCELLABLE: 'Ya no se puede cancelar, porque el pago ya empezó.',
+    NEGOTIATION_NOT_RETRYABLE: 'Ya no se puede reintentar, porque su estado cambió.',
+    NEGOTIATION_NOT_CLOSABLE: 'Ya no se puede cerrar, porque su estado cambió.',
+    PAYMENT_ALREADY_EXECUTED:
+        'El pago sí se hizo, así que no se puede cerrar. Reintenta para registrarlo: no se pagará otra vez.',
+    TREASURY_STATUS_UNKNOWN: 'Tesorería no respondió. No se cerró nada. Intenta más tarde.',
+    OTHER_OPERATION_PENDING: 'Tienes otra operación sin resolver.',
     VALIDATION_FAILED: 'Hay datos que no son válidos. Revísalos y vuelve a intentar.',
 }
 const DEFAULT_MESSAGE = 'Ocurrió un error inesperado. Vuelve a intentar.'
@@ -55,6 +62,8 @@ const createClientError = (code: string): ApiError => ({
 })
 
 export const UNKNOWN_RESULT = createClientError('UNKNOWN_RESULT')
+
+export const OTHER_OPERATION_PENDING = createClientError('OTHER_OPERATION_PENDING')
 
 export const isUnresolved = ({ code }: ApiError): boolean => UNRESOLVED_CODES.includes(code)
 

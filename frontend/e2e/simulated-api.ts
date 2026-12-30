@@ -68,6 +68,9 @@ export const simulateApi = async (page: Page, invoices: Invoice[] = [createInvoi
             },
         })
     })
+    await routeApi(page, '/negotiations?*', route =>
+        route.fulfill({ json: { items: [], total: 0 } }),
+    )
     await routeApi(page, '/credit-lines/P-001', route => route.fulfill({ json: CREDIT_LINE }))
 }
 
@@ -76,5 +79,5 @@ export const signIn = async (page: Page, user: UserName = 'proveedor1') => {
     await page.getByLabel('Correo').fill(`${user}@demo.test`)
     await page.getByLabel('Contraseña').fill('any-password')
     await page.getByRole('button', { name: 'Ingresar' }).click()
-    await page.getByRole('heading', { level: 1, name: /^(Facturas|Operador)$/ }).waitFor()
+    await page.getByRole('heading', { level: 1, name: /^(Facturas|Negociaciones)$/ }).waitFor()
 }

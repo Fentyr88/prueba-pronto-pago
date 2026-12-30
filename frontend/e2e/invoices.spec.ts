@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright'
-import { expect, Page, test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
+import { expectAccessibleAndNarrow } from './accessibility'
 import {
     answerError,
     createIneligibleInvoice,
@@ -18,17 +18,6 @@ const INELIGIBLE_INVOICES = [
     { id: 'INV-106', reason: 'TERM_TOO_LONG', text: 'Plazo mayor a 120 días' },
     { id: 'INV-107', reason: 'NET_NOT_POSITIVE', text: 'El neto no es mayor que 0' },
 ]
-
-const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
-
-const expectAccessibleAndNarrow = async (page: Page) => {
-    const { violations } = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
-    expect(violations).toEqual([])
-    const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    expect(overflow).toBe(0)
-}
 
 test('only eligible invoices can be selected and the others show their reason', async ({
     page,

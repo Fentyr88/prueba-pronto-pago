@@ -1,0 +1,82 @@
+<h1 class="mb-4 text-2xl font-bold">Negociación</h1>
+<p aria-live="polite" class="sr-only">{{ announcement() }}</p>
+
+@let negotiation = store.negotiation(); @let result = store.result();
+@let unresolved = unresolvedText(); @let confirming = actionToConfirm();
+@if (unresolved) {
+    <app-unresolved-operation
+        [text]="unresolved"
+        [isUnchanged]="store.isUnchanged()"
+        (checked)="store.check()"
+        (repeated)="store.repeatAction()"
+        (continued)="store.continue()"
+    />
+    @if (store.isChecking()) {
+        <p role="status" class="py-2 text-muted">Consultando…</p>
+    }
+} @else if (result.status === 'error') {
+    <app-operation-error [error]="result.error" />
+}
+@if (store.isOutdated()) {
+    <p role="status" class="mb-4 rounded-md bg-notice-soft p-4">
+        No pudimos actualizar. Estos son los últimos datos que recibimos.
+        @if (isUpdating()) {
+            Seguimos intentando.
+        }
+    </p>
+}
+
+<app-load-status loadingText="Cargando negociación…" [state]="negotiation" (retry)="store.load()" />
+@if (negotiation.status === 'success') {
+    @let detail = negotiation.value;
+    <section
+        aria-labelledby="status-title"
+        class="mb-4 rounded-lg border border-line bg-surface p-4"
+    >
+        <h2 id="status-title" class="sr-only">Estado</h2>
+        <app-status-badge [status]="detail.status" />
+        <p class="mt-2">{{ statusTexts[detail.status].message }}</p>
+        @if (!isSupplier()) {
+            <p class="mt-2">Proveedor: {{ detail.supplierId }}</p>
+        }
+        @if (detail.status === 'QUOTED' && isSupplier()) {
+            <a class="button-primary mt-3" [routerLink]="['/quotes', detail.id]"
+                >Ir a la cotización</a
+            >
+        }
+        @if (actions().length > 0 && !unresolved) {
+            <div class="mt-3 flex flex-wrap gap-3">
+                @for (action of actions(); track action) {
+                    <button
+                        type="button"
+                        class="button-secondary"
+                        [attr.aria-disabled]="result.status === 'loading'"
+                        (click)="requestAction(action)"
+                    >
+                        {{ actionLabels[action] }}
+                    </button>
+                }
+            </div>
+        }
+        @if (result.status === 'loading') {
+            <p class="mt-2 text-muted">Enviando…</p>
+        }
+    </section>
+
+    <section class="mb-4 rounded-lg border border-line bg-surface p-4">
+        <h2 id="timeline-title" class="mb-3 font-bold">Línea de tiempo</h2>
+        <app-timeline [events]="detail.events" />
+        @if (detail.treasuryPaymentId) {
+            <p class="text-sm break-all">Pago en tesorería: {{ detail.treasuryPaymentId }}</p>
+        }
+    </section>
+
+    <app-quote-breakdown [quote]="detail" />
+}
+@if (confirming) {
+    <app-confirm-dialog
+        [text]="confirmationTexts[confirming]"
+        [confirmLabel]="actionLabels[confirming]"
+        (closed)="closeDialog(confirming, $event)"
+    />
+}

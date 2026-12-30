@@ -4,11 +4,11 @@ import { SessionService, UserRole } from './session.service'
 
 export const HOME_BY_ROLE: Record<UserRole, string> = {
     SUPPLIER: '/invoices',
-    OPERATOR: '/operator',
+    OPERATOR: '/negotiations',
 }
 
 export const requireRole =
-    (role: UserRole): CanActivateFn =>
+    (...roles: UserRole[]): CanActivateFn =>
     () => {
         const session = inject(SessionService)
         const router = inject(Router)
@@ -21,7 +21,7 @@ export const requireRole =
             session.end('expired')
             return false
         }
-        return user.role === role || router.parseUrl(HOME_BY_ROLE[user.role])
+        return roles.includes(user.role) || router.parseUrl(HOME_BY_ROLE[user.role])
     }
 
 export const redirectSignedInUser: CanActivateFn = () => {
