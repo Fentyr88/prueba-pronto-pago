@@ -5,6 +5,10 @@ export const ERROR_CATALOG = {
         statusCode: HttpStatus.BAD_REQUEST,
         message: 'The request is not valid.',
     },
+    IDEMPOTENCY_KEY_REQUIRED: {
+        statusCode: HttpStatus.BAD_REQUEST,
+        message: 'The Idempotency-Key header is required.',
+    },
     UNAUTHENTICATED: {
         statusCode: HttpStatus.UNAUTHORIZED,
         message: 'A valid access token is required.',
@@ -29,9 +33,17 @@ export const ERROR_CATALOG = {
         statusCode: HttpStatus.CONFLICT,
         message: 'The request conflicts with existing data.',
     },
+    REQUEST_IN_PROGRESS: {
+        statusCode: HttpStatus.CONFLICT,
+        message: 'An identical request is still in progress.',
+    },
     PAYLOAD_TOO_LARGE: {
         statusCode: HttpStatus.PAYLOAD_TOO_LARGE,
         message: 'The request body is too large.',
+    },
+    IDEMPOTENCY_KEY_REUSED: {
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+        message: 'The idempotency key was already used for another request.',
     },
     TOO_MANY_REQUESTS: {
         statusCode: HttpStatus.TOO_MANY_REQUESTS,

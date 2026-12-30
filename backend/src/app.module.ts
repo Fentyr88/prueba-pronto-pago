@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common'
 import { AuthModule } from './auth/auth.module'
 import { ClockModule } from './common/clock/clock.module'
+import { IdempotencyModule } from './common/idempotency/idempotency.module'
 import { ConfigModule } from './config/config.module'
 import { CreditLinesModule } from './credit-lines/credit-lines.module'
 import { HealthModule } from './health/health.module'
@@ -12,6 +13,7 @@ import { PrismaModule } from './prisma/prisma.module'
         ConfigModule,
         ClockModule,
         PrismaModule,
+        IdempotencyModule,
         AuthModule,
         HealthModule,
         InvoicesModule,
