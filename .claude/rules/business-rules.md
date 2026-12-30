@@ -213,10 +213,13 @@ Applies to quote, confirm, cancel, retry, and close. Key: a UUID in `Idempotency
 - A message that finds an open attempt with a valid lease stays pending until that lease expires.
 - A message for a negotiation that is not `CONFIRMED` or `DISBURSING`, or that has an open attempt
   with a valid lease, changes nothing.
-- An operator retry opens a new cycle with the same reference, and starts with a lookup.
+- An operator retry opens a new cycle with the same reference, and starts with a lookup. It leaves
+  attempt 1 of that cycle open without a lease, so the worker treats it as an interrupted attempt.
 - **Closing looks up first, outside the transaction.** Executed: `PAYMENT_ALREADY_EXECUTED`
   (the operator retries and reaches `DISBURSED` without paying again). No answer:
-  `TREASURY_STATUS_UNKNOWN`. Only *not executed* closes.
+  `TREASURY_STATUS_UNKNOWN`. Only *not executed* closes, and only if no other cycle started during
+  the lookup; otherwise the answer is also `TREASURY_STATUS_UNKNOWN`.
+- A stored response of a close is returned before looking up.
 - The payment id returned by treasury, by paying or by looking up, is stored in the negotiation and
   shown in the timeline.
 - Treasury rejects a repeated reference: same amount returns the original payment; another amount is

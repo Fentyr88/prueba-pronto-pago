@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 11.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento y el pago con sus reintentos (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 12.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento, el pago con sus reintentos y las acciones del operador (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -143,7 +143,28 @@ Si la API se apaga:
 | Hora | La espera y las reservas usan hora real. La fecha valor y el día hábil usan el reloj de negocio |
 | Correlación | El mensaje lleva la de la confirmación, que llega a eventos, movimiento y logs |
 
-_Pendiente: operador (fase 12) y frontend._
+### Acciones del operador (implementado)
+
+El operador usa las mismas consultas que el proveedor, sin el filtro por proveedor. Las dos acciones solo aplican a `DISBURSEMENT_FAILED`.
+
+**Reintentar** pasa la negociación a `DISBURSING`, guarda el intento 1 del ciclo siguiente y deja el mensaje pendiente. El proceso de pago lo trata como un intento interrumpido: consulta primero, y paga con la misma referencia solo si no hay pago.
+
+**Cerrar** consulta a tesorería sin transacción abierta, y después decide en una transacción:
+
+| Situación | Respuesta |
+|---|---|
+| No hay pago | `CLOSED`; libera cupo y facturas |
+| Hay pago | `PAYMENT_ALREADY_EXECUTED`, sin cambios. Reintentar la lleva a `DISBURSED` |
+| Tesorería no responde | `TREASURY_STATUS_UNKNOWN`, sin cambios. No se guarda: se repite con la misma clave |
+| Otro operador reintentó durante la consulta | Si sigue en curso, `NEGOTIATION_NOT_CLOSABLE`. Si ya volvió a fallar, `TREASURY_STATUS_UNKNOWN`: la consulta es anterior a ese reintento |
+
+| Tema | Cómo se resuelve |
+|---|---|
+| Repetir un cierre | Si la clave ya tiene respuesta, se devuelve sin consultar a tesorería |
+| Reintentar y cerrar a la vez | Los dos bloquean el mensaje y la negociación. El segundo ve el estado que dejó el primero |
+| Correlación | El mensaje toma la del reintento, así los eventos y logs del ciclo nuevo llevan a esa solicitud |
+
+_Pendiente: frontend._
 
 ## 2. Decisiones
 
@@ -331,5 +352,6 @@ _Pendiente, fase 18: escalabilidad, métricas y alarmas concretas._
 ## 6. Riesgos y mejoras para producción
 
 - La garantía de pago único exige que la tesorería real rechace referencias repetidas. Hay que confirmar en el contrato si las rechaza, por cuánto tiempo las recuerda y si "no encontrado" es una respuesta definitiva.
+- Un pago enviado y aún en camino podría ejecutarse después de que la consulta del cierre diga "no hay pago". Se habría liberado el cupo de una negociación pagada. En producción, cerrar debería pedir a tesorería que anule la referencia antes de liberar el cupo.
 - Falta una conciliación diaria entre los pagos del banco y los registrados aquí. Detectaría cualquier diferencia que escape a los demás controles. En la prueba no se implementa, porque la tesorería es simulada.
 - El JWT en `sessionStorage` queda expuesto ante un XSS. En producción se usaría Cognito y cookies `HttpOnly`.

@@ -2465,7 +2465,7 @@
         },
         {
             "name": "ES-08",
-            "description": "Tesorería rechaza el pago de forma definitiva: un solo intento, y el cupo sigue reservado. Antes: pnpm db:reset si falta cupo, reinicie la API con TREASURY_MODE=PERMANENT_REJECTION y repita la carpeta Ingreso. La tercera solicitud espera el resultado, menos de un minuto.",
+            "description": "Tesorería rechaza el pago de forma definitiva: un solo intento, y el cupo sigue reservado. El operador la cierra y todo se libera. Antes: pnpm db:reset si falta cupo, reinicie la API con TREASURY_MODE=PERMANENT_REJECTION y repita la carpeta Ingreso. La tercera solicitud espera el resultado, menos de un minuto.",
             "item": [
                 {
                     "name": "Cupo antes del pago",
@@ -2690,6 +2690,128 @@
                         }
                     },
                     "response": []
+                },
+                {
+                    "name": "El operador la encuentra al filtrar por estado",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "pm.test('Todas fallaron y está la de INV-008', () => {",
+                                    "    const { items } = pm.response.json()",
+                                    "    pm.expect(items.every(item => item.status === 'DISBURSEMENT_FAILED')).to.eql(true)",
+                                    "    pm.expect(items.map(item => item.id)).to.include(pm.globals.get('es08NegotiationId'))",
+                                    "})"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{operatorToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations?status=DISBURSEMENT_FAILED",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"],
+                            "query": [
+                                {
+                                    "key": "status",
+                                    "value": "DISBURSEMENT_FAILED"
+                                }
+                            ]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "El operador la cierra",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "pm.test('Queda en CLOSED', () => pm.expect(pm.response.json().status).to.eql('CLOSED'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{operatorToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{es08NegotiationId}}/close",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{es08NegotiationId}}", "close"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "El cupo quedó como antes",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "const cents = field => Math.round(pm.response.json()[field] * 100)",
+                                    "pm.test('Reservado queda como antes', () => pm.expect(cents('reservedAmount')).to.eql(Number(pm.collectionVariables.get('es08Reserved'))))",
+                                    "pm.test('Utilizado queda como antes', () => pm.expect(cents('usedAmount')).to.eql(Number(pm.collectionVariables.get('es08Used'))))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/credit-lines/P-001",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["credit-lines", "P-001"]
+                        }
+                    },
+                    "response": []
                 }
             ]
         },
@@ -2761,6 +2883,171 @@
                                 {
                                     "key": "token",
                                     "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{paidNegotiationId}}",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{paidNegotiationId}}"]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "ES-10",
+            "description": "Tres acciones no permitidas, con un error distinto para cada una. Usa la negociación pagada en ES-01: ejecútela antes.",
+            "item": [
+                {
+                    "name": "El proveedor cancela una DISBURSED",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 409', () => pm.response.to.have.status(409))",
+                                    "pm.test('Explica el motivo', () => pm.expect(pm.response.json().code).to.eql('NEGOTIATION_NOT_CANCELLABLE'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{paidNegotiationId}}/cancel",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{paidNegotiationId}}", "cancel"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "El operador reintenta una que no falló",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 409', () => pm.response.to.have.status(409))",
+                                    "pm.test('Explica el motivo', () => pm.expect(pm.response.json().code).to.eql('NEGOTIATION_NOT_RETRYABLE'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{operatorToken}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{paidNegotiationId}}/retry",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{paidNegotiationId}}", "retry"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Un proveedor usa una ruta de operador",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 403', () => pm.response.to.have.status(403))",
+                                    "pm.test('Explica el motivo', () => pm.expect(pm.response.json().code).to.eql('FORBIDDEN'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations/{{paidNegotiationId}}/retry",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations", "{{paidNegotiationId}}", "retry"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "La negociación no cambió",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 200', () => pm.response.to.have.status(200))",
+                                    "pm.test('Sigue en DISBURSED, sin eventos nuevos', () => {",
+                                    "    const { status, events } = pm.response.json()",
+                                    "    pm.expect(status).to.eql('DISBURSED')",
+                                    "    pm.expect(events[events.length - 1].toStatus).to.eql('DISBURSED')",
+                                    "})"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{operatorToken}}",
                                     "type": "string"
                                 }
                             ]

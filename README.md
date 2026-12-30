@@ -159,11 +159,28 @@ curl "http://localhost:3000/api/negotiations?page=1&pageSize=20" -H "Authorizati
 curl http://localhost:3000/api/negotiations/ID -H "Authorization: Bearer TOKEN"
 ```
 
+El operador usa las mismas dos rutas, con su token, y ve las de todos los proveedores. Las que fallaron se buscan con `status`:
+
+```bash
+curl "http://localhost:3000/api/negotiations?status=DISBURSEMENT_FAILED" -H "Authorization: Bearer TOKEN"
+```
+
+Una que falló se reintenta con `retry` o se cierra con `close`:
+
+```bash
+curl -X POST http://localhost:3000/api/negotiations/ID/retry \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Idempotency-Key: $(node -p 'crypto.randomUUID()')"
+```
+
+- **Reintentar** responde `202` y abre otro ciclo de hasta 3 intentos. Primero consulta: si el pago ya existía, termina en `DISBURSED` sin pagar otra vez.
+- **Cerrar** consulta a tesorería y, solo si no hay pago, responde `200` y libera el cupo y las facturas. Si hay pago responde `409 PAYMENT_ALREADY_EXECUTED`: use `retry`. Si tesorería no responde, `503 TREASURY_STATUS_UNKNOWN`: repita más tarde con la misma clave.
+
 La colección [early-payment.postman_collection.json](docs/requests/early-payment.postman_collection.json) se importa en Postman. Su variable `baseUrl` apunta a `http://localhost:3000/api`.
 
 Antes de usar la carpeta de ingreso, cree en Postman la variable **global** `seedUserPassword` con la contraseña de los usuarios de prueba. Cada ingreso guarda su token en otra global: `supplier1Token`, `supplier2Token` u `operatorToken`. Las globales no se exportan con la colección. No guarde como ejemplo la respuesta de un ingreso correcto: el token quedaría en el archivo.
 
-Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay una por escenario: de `ES-01` a `ES-09`, `ES-11` y `ES-12`, por ahora. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
+Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay una por escenario: de `ES-01` a `ES-12`. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
 
 - `ES-01` espera hasta que el pago termina, unos 20 segundos.
 - `ES-06`, `ES-07` y `ES-08` cambian la respuesta de tesorería. Antes de la primera, ejecute `pnpm db:reset` para tener cupo. Antes de cada una, reinicie la API con su modo en `TREASURY_MODE` y repita la carpeta de ingreso. Cada una espera el resultado, menos de un minuto. Al final, vuelva a `OK`.
@@ -172,9 +189,10 @@ Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay 
   |---|---|---|
   | `ES-06` | `TRANSIENT_ERROR`, con 2 fallas | `DISBURSED`, al tercer intento |
   | `ES-07` | `TIMEOUT_AFTER_SUCCESS` | `DISBURSED`, después de consultar |
-  | `ES-08` | `PERMANENT_REJECTION` | `DISBURSEMENT_FAILED`, con el cupo reservado |
+  | `ES-08` | `PERMANENT_REJECTION` | `DISBURSEMENT_FAILED` con el cupo reservado; el operador la cierra y todo se libera |
 
 - `ES-09` usa la negociación pagada en `ES-01`. Entre sus dos solicitudes, ejecute `pnpm outbox:redeliver` con el identificador que muestra la primera, y al final `pnpm payments:list`.
+- `ES-10` también usa la negociación pagada en `ES-01`: ejecútela después, antes de reiniciar los datos.
 - `ES-01`, `ES-03` y `ES-05` usan facturas y cupo. Para repetirlas, ejecute antes `pnpm db:reset`. Si ejecuta `ES-05` sola después de reiniciar los datos, el disponible queda en 20000.00.
 - `ES-11` incluye el token alterado. El vencido se comprueba en las pruebas e2e, porque la colección no guarda tokens.
 - `ES-12` necesita que pase el tiempo: ejecute su primera solicitud, reinicie la API con `BUSINESS_CLOCK_START` en `2026-03-02T12:00:00-05:00` y ejecute la segunda. Al terminar, vuelva a la hora original.
@@ -206,7 +224,7 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 10 | Documentación de la API | Archivo `docs/openapi.json`, sin ruta publicada | Solo la ruta de salud y el ingreso no exigen JWT |
 | 11 | Alcance de la clave | Única por usuario, en todas las operaciones | Usarla en otra operación es "otro contenido" |
 | 12 | Espera antes de pagar | Configurable, después de confirmar. Se cuenta en hora real, igual que la reserva de un intento | Sin ella, casi nunca se podría cancelar. El reloj de negocio vuelve a su hora inicial al reiniciar la API |
-| 13 | Cierre del operador | Se consulta a tesorería; si pagó o no responde, no se cierra | Evita liberar el cupo de una negociación pagada |
+| 13 | Cierre del operador | Se consulta a tesorería; si pagó, no responde o hubo otro reintento durante la consulta, no se cierra | Evita liberar el cupo de una negociación pagada |
 | 14 | INV-007 | Está `NEGOTIATED` aunque el utilizado es 0,00 | Se respetan los datos del Anexo A |
 | 15 | Cupo visible | Un proveedor consulta el cupo solo de pagadores de sus facturas | Necesita verlo sin exponer otros |
 | 16 | Negociación activa | Lo es en `CONFIRMED`, `DISBURSING` o `DISBURSEMENT_FAILED`; en `QUOTED`, no | Simular no reserva nada. Una factura puede estar en varias cotizaciones, y gana la primera que se confirme |
@@ -235,6 +253,9 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 39 | Error inesperado al pagar | Se trata como resultado desconocido, igual que una falta de respuesta | No se sabe si el pago alcanzó a salir |
 | 40 | Resultado de cada intento | Un intento sin respuesta queda `UNKNOWN` aunque la consulta encuentre el pago. La línea de tiempo muestra cómo se resolvió | El registro dice lo que se supo en ese momento |
 | 41 | Fallas simuladas | `TRANSIENT_ERROR` cuenta sus fallas en memoria: al reiniciar la API empieza de nuevo. Los intentos están en la base y no se pierden | Representa un sistema externo |
+| 42 | Reintento del operador | Se acepta cualquier día. La consulta se hace ese mismo día y el pago, en día hábil. El intento del ciclo nuevo se cuenta desde que se reintenta, y queda `SUCCEEDED` si la consulta encuentra el pago | Resuelve antes el caso de un pago que ya existía |
+| 43 | Consulta de un cierre | Queda en los logs, no en la línea de tiempo | Un cierre rechazado no cambia nada |
+| 44 | Proveedor de cada negociación | La lista, el detalle y la cotización incluyen `supplierId` | El operador necesita saber de quién es cada una |
 
 ## Limitaciones
 

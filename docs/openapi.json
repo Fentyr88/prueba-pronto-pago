@@ -381,6 +381,24 @@
                             "maximum": 50,
                             "type": "integer"
                         }
+                    },
+                    {
+                        "name": "status",
+                        "required": false,
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "QUOTED",
+                                "CONFIRMED",
+                                "DISBURSING",
+                                "DISBURSED",
+                                "DISBURSEMENT_FAILED",
+                                "CANCELLED",
+                                "CLOSED",
+                                "EXPIRED"
+                            ]
+                        }
                     }
                 ],
                 "responses": {
@@ -425,7 +443,7 @@
                         }
                     }
                 },
-                "summary": "List the negotiations of the supplier, newest first",
+                "summary": "List the own negotiations, or all of them for an operator, newest first",
                 "tags": [
                     "negotiations"
                 ]
@@ -628,6 +646,218 @@
                     }
                 },
                 "summary": "Cancel a confirmed negotiation and release what it reserved",
+                "tags": [
+                    "negotiations"
+                ]
+            }
+        },
+        "/api/negotiations/{id}/retry": {
+            "post": {
+                "operationId": "NegotiationsController_retryDisbursement",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NegotiationStatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED or IDEMPOTENCY_KEY_REQUIRED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "NEGOTIATION_NOT_FOUND",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "NEGOTIATION_NOT_RETRYABLE or REQUEST_IN_PROGRESS",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "IDEMPOTENCY_KEY_REUSED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Retry a failed disbursement in a new cycle of attempts",
+                "tags": [
+                    "negotiations"
+                ]
+            }
+        },
+        "/api/negotiations/{id}/close": {
+            "post": {
+                "operationId": "NegotiationsController_closeNegotiation",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "required": true,
+                        "in": "path",
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NegotiationStatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED or IDEMPOTENCY_KEY_REQUIRED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "NEGOTIATION_NOT_FOUND",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "NEGOTIATION_NOT_CLOSABLE, PAYMENT_ALREADY_EXECUTED or REQUEST_IN_PROGRESS",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "IDEMPOTENCY_KEY_REUSED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "TREASURY_STATUS_UNKNOWN",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Close a failed disbursement that treasury confirms as not paid",
                 "tags": [
                     "negotiations"
                 ]
@@ -851,13 +1081,17 @@
                             "QUOTE_EXPIRED",
                             "NEGOTIATION_NOT_CONFIRMABLE",
                             "NEGOTIATION_NOT_CANCELLABLE",
+                            "NEGOTIATION_NOT_RETRYABLE",
+                            "NEGOTIATION_NOT_CLOSABLE",
+                            "PAYMENT_ALREADY_EXECUTED",
                             "REQUEST_IN_PROGRESS",
                             "PAYLOAD_TOO_LARGE",
                             "INVOICES_NOT_ELIGIBLE",
                             "IDEMPOTENCY_KEY_REUSED",
                             "TOO_MANY_REQUESTS",
                             "INTERNAL_ERROR",
-                            "SERVICE_UNAVAILABLE"
+                            "SERVICE_UNAVAILABLE",
+                            "TREASURY_STATUS_UNKNOWN"
                         ]
                     },
                     "message": {
@@ -1108,6 +1342,10 @@
                         ],
                         "example": "QUOTED"
                     },
+                    "supplierId": {
+                        "type": "string",
+                        "example": "S-001"
+                    },
                     "payerId": {
                         "type": "string",
                         "example": "P-001"
@@ -1155,6 +1393,7 @@
                 "required": [
                     "id",
                     "status",
+                    "supplierId",
                     "payerId",
                     "valueDate",
                     "quotedAt",
@@ -1215,6 +1454,10 @@
                         ],
                         "example": "QUOTED"
                     },
+                    "supplierId": {
+                        "type": "string",
+                        "example": "S-001"
+                    },
                     "payerId": {
                         "type": "string",
                         "example": "P-001"
@@ -1252,6 +1495,7 @@
                 "required": [
                     "id",
                     "status",
+                    "supplierId",
                     "payerId",
                     "valueDate",
                     "quotedAt",
@@ -1380,6 +1624,10 @@
                         ],
                         "example": "QUOTED"
                     },
+                    "supplierId": {
+                        "type": "string",
+                        "example": "S-001"
+                    },
                     "payerId": {
                         "type": "string",
                         "example": "P-001"
@@ -1438,6 +1686,7 @@
                 "required": [
                     "id",
                     "status",
+                    "supplierId",
                     "payerId",
                     "valueDate",
                     "quotedAt",

@@ -709,6 +709,66 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 12. Acciones del operador (2026-12-30)
+
+### Reintentar o cerrar un pago que falló, sin pagar dos veces ni liberar un cupo ya usado
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 12 de workflow.md. Antes de planear, lee backend-nestjs.md y business-rules.md, secciones 5, 7, 9 y 10, y sigue sus reglas.
+
+  - El operador lista todas las negociaciones y filtra por estado (RF-08), ve el detalle de cualquiera, y reintenta o cierra las que fallaron en el desembolso (RF-09).
+  - Usa las consultas, la idempotencia y el proceso de pago que ya existen, con el mismo orden de bloqueo: el mensaje antes que la negociación.
+  - No agregues pantallas ni otras acciones del operador.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - El operador vea las negociaciones de todos los proveedores y filtre por estado. Un proveedor siga viendo solo las suyas.
+  - Reintentar abra un ciclo nuevo de hasta 3 intentos, con la misma referencia, y empiece por consultar a tesorería.
+  - Si el pago ya existía, reintentar termine en DISBURSED sin pagar otra vez.
+  - Cerrar consulte primero a tesorería, fuera de la transacción. Solo si no hay pago pase a CLOSED y libere el cupo y las facturas (ES-08 completo).
+  - Cerrar una que sí se pagó responda PAYMENT_ALREADY_EXECUTED. Si tesorería no responde, TREASURY_STATUS_UNKNOWN. En los dos casos, sin cambios.
+  - Repetir un cierre con la misma clave devuelva la misma respuesta, aunque tesorería ya no responda.
+  - Reintentar y cerrar a la vez: solo una ocurre.
+  - ES-10: cancelar una DISBURSED, reintentar una que no falló y que un proveedor use una ruta de operador den tres errores distintos, sin cambios.
+  - Un reintento del sábado 2026-03-14 consulte ese día y pague el lunes 2026-03-16.
+  - Cada prueba de concurrencia o de falla deje de pasar si se quita la protección que comprueba.
+  - README, OpenAPI y la colección de Postman queden al día, con ES-08 y ES-10 completos.
+
+  Al final agrega la fase 12 en AI_USAGE.md, con el formato de la fase 11 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** que el operador vea las negociaciones de todos los proveedores y resuelva las que fallaron en el desembolso (RF-08, RF-09, ES-08 y ES-10). Pedí usar las consultas, la idempotencia y el proceso de pago que ya existían. La IA partió de los reintentos de la fase 11, y de un plan que aprobé con un ajuste en los documentos.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Lista y detalle | Las rutas del proveedor sirven también al operador, con filtro por estado. Cada negociación incluye `supplierId` |
+  | Reintentar | Deja abierto el intento 1 de un ciclo nuevo, y el proceso de pago de la fase 11 hace el resto |
+  | Cerrar | Consulta a tesorería fuera de la transacción y libera el cupo y las facturas solo si no hay pago |
+  | Código movido | Las llamadas a tesorería con tiempo máximo pasaron a su propio servicio, para que cerrar también las use |
+  | Documentación | OpenAPI, README, ARCHITECTURE, las reglas y las carpetas de Postman de ES-08, completa, y ES-10 |
+  | Pruebas | 10 e2e nuevas; dos se repiten, para dos y tres casos. En total, 95 unitarias y 176 e2e. La colección de Postman pasó con Newman, 191 de 191 comprobaciones |
+  | Errores puestos a propósito | Se alteraron 12 protecciones, una por una, y cada vez falló su prueba |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Pago aún en camino al cerrar | Pedí anotarlo en los riesgos de ARCHITECTURE.md: en producción, cerrar debería pedir a tesorería que anule la referencia antes de liberar el cupo | La consulta puede decir "no hay pago" y el pago ejecutarse después |
+  | Repetir un cierre | Pedí que la misma clave devuelva la misma respuesta aunque tesorería ya no responda | RN-18: misma clave y mismo contenido, misma respuesta |
+  | Otro reintento durante la consulta del cierre | Acepté que no se cierre | La respuesta de tesorería ya es vieja: ese reintento pudo haber pagado |
+
+- **Cómo lo verifiqué:**
+  - Ejecuté manualmente las pruebas de la fase y revisé su resultado.
+  - Ejecuté la colección de Postman, con ES-08 y ES-10, y revisé las respuestas.
+  - Revisé el código de reintentar y cerrar, y sus pruebas.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -730,6 +790,7 @@ Registro cronológico de las interacciones relevantes.
 | 10 | Su primera comprobación con muchos mensajes repetidos salió sin errores, pero no había hecho ningún pago: la API rechazaba sus facturas de prueba | La IA, al ver 0 pagos en el resultado | La repitió con facturas válidas: 90 pagos |
 | 11 | El plan no aclaraba qué pasa con un intento que queda abierto un viernes y se retoma el sábado | Al revisar el plan antes de aprobarlo | Consulta el sábado y paga el martes con el mismo número de intento, con su prueba |
 | 11 | Su prueba de una API apagada durante un reintento no revisaba el número de intento: pasaba aunque la cuenta estuviera mal | La IA, al alterar la cuenta a propósito | La prueba comprueba que los intentos sean 1 y 2 |
+| 12 | El plan no mencionaba que un pago aún en camino podría ejecutarse después de la consulta del cierre | Al revisar el plan antes de aprobarlo | Está en los riesgos de ARCHITECTURE.md, con la mejora para producción |
 
 
 ## Protección de información
