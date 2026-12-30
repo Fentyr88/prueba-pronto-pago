@@ -5,6 +5,8 @@ import type { ErrorCode } from './error-catalog'
 
 const DUPLICATE_CODE = 'P2002'
 const UNAVAILABLE_DATABASE_CODES = ['P1001', 'P1002', 'P1008', 'P1017', 'P2024', 'P2028']
+const LOST_CONNECTION_PATTERN =
+    /code: ["`](?:08[0-9A-Z]{3}|57P0[1-3])["`]|Error querying the database: FATAL/i
 
 const CODES_BY_STATUS: Partial<Record<number, ErrorCode>> = {
     [HttpStatus.NOT_FOUND]: 'ROUTE_NOT_FOUND',
@@ -12,7 +14,13 @@ const CODES_BY_STATUS: Partial<Record<number, ErrorCode>> = {
     [HttpStatus.TOO_MANY_REQUESTS]: 'TOO_MANY_REQUESTS',
 }
 
+const isConnectionLost = (error: unknown): boolean =>
+    (error instanceof Prisma.PrismaClientKnownRequestError ||
+        error instanceof Prisma.PrismaClientUnknownRequestError) &&
+    LOST_CONNECTION_PATTERN.test(error.message)
+
 const isDatabaseUnavailable = (error: unknown): boolean =>
+    isConnectionLost(error) ||
     error instanceof Prisma.PrismaClientInitializationError ||
     (error instanceof Prisma.PrismaClientKnownRequestError &&
         UNAVAILABLE_DATABASE_CODES.includes(error.code))

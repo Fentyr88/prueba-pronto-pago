@@ -200,11 +200,25 @@ describe('POST /api/negotiations', () => {
         ],
         ['repeatsAnInvoice', { invoiceIds: ['INV-001', 'INV-001'] }],
         ['includesAmounts', { invoiceIds: ['INV-001'], totalAmount: '1.00' }],
+        ['includesObjectsWithoutText', { invoiceIds: [{ toString: 1 }, { toString: 2 }] }],
     ])('createQuote_whenRequest_%s_isInvalid', async (_scenario, body) => {
         const response = await quote(body)
 
         expect(response.status).toBe(400)
         expect(response.body).toMatchObject({ code: 'VALIDATION_FAILED' })
+        expect(await prisma.negotiation.count()).toBe(0)
+        expect(await prisma.idempotencyRecord.count()).toBe(0)
+    })
+
+    it('createQuote_whenTheUserNoLongerExists_isUnauthenticated', async () => {
+        await prisma.userAccount.delete({ where: { id: supplierUserId } })
+
+        const response = await quote({ invoiceIds: ['INV-001'] })
+
+        expect(response.status).toBe(401)
+        expect(response.body).toMatchObject({ code: 'UNAUTHENTICATED' })
+        expect(await prisma.negotiation.count()).toBe(0)
+        expect(await prisma.idempotencyRecord.count()).toBe(0)
     })
 
     it('createQuote_whenRequestsExceedTheConnections_answersAll', async () => {

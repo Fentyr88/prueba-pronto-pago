@@ -62,9 +62,9 @@ export class NegotiationsClient {
         )
     }
 
-    private post(
+    post(
         path: string,
-        body: object,
+        body: object | undefined,
         { supplierId = 'S-001', key = randomUUID(), correlationId = randomUUID() }: SentRequest,
     ): Promise<Response> {
         return Promise.resolve(

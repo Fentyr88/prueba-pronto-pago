@@ -91,6 +91,32 @@ describe('operator', () => {
         await prisma.$disconnect()
     })
 
+    it.each([
+        ['confirm', 'S-001', () => client.quote(['INV-001']).then(({ id }) => id)],
+        ['cancel', 'S-001', () => confirmBatch()],
+        ['retry', null, () => createFailedNegotiation()],
+        ['close', null, () => createFailedNegotiation()],
+    ])('%s_whenTheBodyHasFields_isRejectedAndFreesTheKey', async (route, supplierId, prepare) => {
+        const path = `/${await prepare()}/${route}`
+        const options = { supplierId, key: randomUUID() }
+        const id = path.split('/')[1] ?? ''
+        const stateBefore = await readStoredState(prisma, id)
+
+        const rejected = await client.post(path, { amount: '1.00', status: 'DISBURSED' }, options)
+        const stateAfter = await readStoredState(prisma, id)
+        const accepted = await client.post(path, {}, options)
+        const repeated = await client.post(path, undefined, options)
+
+        const { code, details } = rejected.body as { code: string; details: { field: string }[] }
+        expect(rejected.status).toBe(400)
+        expect(code).toBe('VALIDATION_FAILED')
+        expect(details.map(detail => detail.field)).toEqual(['amount', 'status'])
+        expect(stateAfter).toEqual(stateBefore)
+        expect(accepted.ok).toBe(true)
+        expect(repeated.status).toBe(accepted.status)
+        expect(repeated.body).toEqual(accepted.body)
+    })
+
     it('listNegotiations_whenFiltered_showsAllToTheOperatorAndOnlyTheirOwnToASupplier', async () => {
         const first = await confirmBatch(['INV-001'])
         const second = await confirmBatch(['INV-010'], 'S-002')

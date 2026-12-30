@@ -6,6 +6,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter'
 import { CorrelatedLogger } from './common/logging/correlated-logger'
 import { assignCorrelationId, CORRELATION_HEADER } from './common/middleware/correlation.middleware'
 import { logFinishedRequest } from './common/middleware/request-logging.middleware'
+import { forbidResponseStorage } from './common/middleware/response-storage.middleware'
 import { EnvironmentVariables } from './config/environment-variables'
 
 export const API_PREFIX = 'api'
@@ -18,7 +19,7 @@ export const configureApp = (app: NestExpressApplication): void => {
     app.useLogger(new CorrelatedLogger())
     app.set('trust proxy', environment.TRUST_PROXY_HOPS)
     app.use(assignCorrelationId, logFinishedRequest)
-    app.use(helmet())
+    app.use(helmet(), forbidResponseStorage)
     app.enableCors({
         origin: environment.CORS_ORIGIN,
         exposedHeaders: [CORRELATION_HEADER, 'Retry-After'],

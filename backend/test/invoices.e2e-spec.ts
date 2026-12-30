@@ -82,6 +82,13 @@ describe('GET /api/invoices', () => {
         expect(total).toBe(2)
     })
 
+    it('listInvoices_whenAnswered_forbidsStoringTheResponse', async () => {
+        const response = await listInvoices(app)
+
+        expect(response.status).toBe(200)
+        expect(response.headers['cache-control']).toBe('no-store')
+    })
+
     it('listInvoices_whenPageIsRequested_returnsThatPage', async () => {
         const response = await listInvoices(app, { query: '?page=2&pageSize=5' })
 

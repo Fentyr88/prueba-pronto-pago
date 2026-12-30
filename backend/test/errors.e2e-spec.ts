@@ -32,6 +32,7 @@ describe('error format', () => {
         expect(body).toMatchObject(expected)
         expect(body.correlationId).toBe(response.headers['x-correlation-id'])
         expect(body.timestamp).toMatch(ISO_INSTANT)
+        expect(response.headers['cache-control']).toBe('no-store')
         expect(response.text).not.toMatch(INTERNAL_DETAILS)
     }
 
@@ -114,15 +115,21 @@ describe('error format', () => {
         })
     })
 
-    it('request_whenDatabaseReportsDuplicate_returnsConflict', async () => {
+    it('request_whenDatabaseAnswersWithAnError_distinguishesItFromALostConnection', async () => {
         const prisma = new PrismaClient()
         await cleanTestDatabase(prisma)
         await seedDatabase(prisma, randomUUID())
         await prisma.$disconnect()
 
-        const response = await request(app.getHttpServer()).get('/api/probe/duplicate')
+        const duplicate = await request(app.getHttpServer()).get('/api/probe/duplicate')
+        const brokenRule = await request(app.getHttpServer()).get('/api/probe/broken-rule')
 
-        expectStableError(response, {
+        expectStableError(brokenRule, {
+            statusCode: 500,
+            code: 'INTERNAL_ERROR',
+            path: '/api/probe/broken-rule',
+        })
+        expectStableError(duplicate, {
             statusCode: 409,
             code: 'CONFLICT',
             path: '/api/probe/duplicate',

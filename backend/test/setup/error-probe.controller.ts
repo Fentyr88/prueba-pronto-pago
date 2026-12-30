@@ -33,6 +33,11 @@ export class ErrorProbeController {
         throw new Error('internal-secret-detail')
     }
 
+    @Get('broken-rule')
+    async breakDatabaseRule(): Promise<void> {
+        await this.prisma.creditLine.updateMany({ data: { limitAmount: -1 } })
+    }
+
     @Get('duplicate')
     async createDuplicate(): Promise<void> {
         await this.prisma.payer.create({ data: { id: 'P-001', name: 'Duplicated payer' } })

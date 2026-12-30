@@ -2,11 +2,16 @@ import { HttpStatus, Injectable } from '@nestjs/common'
 import { IdempotencyRecord, Prisma } from '@prisma/client'
 import { PrismaService, TRANSACTION_LIMITS } from '../../prisma/prisma.service'
 import { DomainError } from '../errors/domain-error'
-import { ERROR_CATALOG } from '../errors/error-catalog'
+import { ERROR_CATALOG, ErrorCode } from '../errors/error-catalog'
 import { IdempotentRequest } from './idempotent.decorator'
 
 const RECORD_LIFETIME_MILLISECONDS = 24 * 60 * 60 * 1000
 const LOCK_TIMEOUT_CODE = '55P03'
+const MISSING_USER_CODE = '23503'
+const INSERT_REJECTIONS: Partial<Record<string, ErrorCode>> = {
+    [LOCK_TIMEOUT_CODE]: 'REQUEST_IN_PROGRESS',
+    [MISSING_USER_CODE]: 'UNAUTHENTICATED',
+}
 const STORED_REJECTION_STATUSES: readonly number[] = [
     HttpStatus.CONFLICT,
     HttpStatus.UNPROCESSABLE_ENTITY,
@@ -22,8 +27,11 @@ interface StoredOutcome {
     outcome: object
 }
 
-const isLockTimeout = (error: unknown): boolean =>
-    error instanceof Prisma.PrismaClientKnownRequestError && error.meta?.code === LOCK_TIMEOUT_CODE
+const translateInsertError = (error: unknown): unknown => {
+    const isKnownError = error instanceof Prisma.PrismaClientKnownRequestError
+    const code = isKnownError ? INSERT_REJECTIONS[String(error.meta?.code)] : undefined
+    return code ? new DomainError(code) : error
+}
 
 const toRecordKey = (
     actorId: string,
@@ -99,7 +107,7 @@ export class IdempotencyService {
             INSERT INTO idempotency_record (actor_id, idempotency_key, request_hash, expires_at)
             VALUES (${actorId}::uuid, ${key}::uuid, ${hash}, ${expiresAt})
             ON CONFLICT DO NOTHING`.catch((error: unknown) => {
-            throw isLockTimeout(error) ? new DomainError('REQUEST_IN_PROGRESS') : error
+            throw translateInsertError(error)
         })
         await tx.$executeRaw`SET LOCAL lock_timeout = DEFAULT`
         return insertedRows === 1

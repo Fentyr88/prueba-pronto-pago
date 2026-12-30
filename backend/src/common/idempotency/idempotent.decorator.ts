@@ -26,13 +26,14 @@ const getKey = (request: Request): string => {
     return key
 }
 
-const sortLists = (_name: string, value: unknown): unknown =>
-    Array.isArray(value)
-        ? value.toSorted((left, right) => (String(left) < String(right) ? -1 : 1))
-        : value
+const isTextList = (value: unknown): value is string[] =>
+    Array.isArray(value) && value.every(item => typeof item === 'string')
+
+const sortTextLists = (_name: string, value: unknown): unknown =>
+    isTextList(value) ? value.toSorted((left, right) => (left < right ? -1 : 1)) : value
 
 const hashRequest = (request: Request): string => {
-    const body = JSON.stringify(request.body ?? {}, sortLists)
+    const body = JSON.stringify(request.body ?? {}, sortTextLists)
     return createHash('sha256')
         .update([request.method, getRequestPath(request), body].join('\n'))
         .digest('hex')

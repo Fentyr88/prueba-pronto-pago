@@ -1,4 +1,4 @@
-import { Body, Controller, Header, HttpCode, HttpStatus, Post } from '@nestjs/common'
+import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common'
 import {
     ApiBadRequestResponse,
     ApiOkResponse,
@@ -24,7 +24,6 @@ export class AuthController {
     @Post('login')
     @Public()
     @HttpCode(HttpStatus.OK)
-    @Header('Cache-Control', 'no-store')
     @ApiOperation({ summary: 'Exchange an email and a password for an access token' })
     @ApiOkResponse({ type: LoginResponse })
     @ApiBadRequestResponse({ type: ErrorResponse, description: 'VALIDATION_FAILED' })

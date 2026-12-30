@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { NestExpressApplication } from '@nestjs/platform-express'
-import { PrismaClient } from '@prisma/client'
+import { Prisma, PrismaClient } from '@prisma/client'
 import { seedDatabase } from '../prisma/seed-database'
 import { ClockService } from '../src/common/clock/clock.service'
 import { CreditLinesService } from '../src/credit-lines/credit-lines.service'
@@ -205,6 +205,37 @@ describe('POST /api/negotiations/:id/confirm', () => {
         expect(keysAfterFailure).toBe(0)
         expect(retried.status).toBe(202)
     })
+
+    it.each([
+        ['raw', (tx: Prisma.TransactionClient) => tx.$queryRaw`SELECT 1`],
+        ['model', (tx: Prisma.TransactionClient) => tx.negotiation.count()],
+    ])(
+        'confirm_whenTheConnectionIsLostBeforeA_%s_query_isUnavailableAndCanBeRetried',
+        async (_kind, queryAfterTheCut) => {
+            const { id } = await client.quote(['INV-001'])
+            const key = randomUUID()
+            const creditLinesService = app.get(CreditLinesService)
+            const reserve = creditLinesService.reserve.bind(creditLinesService)
+            jest.spyOn(creditLinesService, 'reserve').mockImplementationOnce(async (tx, input) => {
+                await reserve(tx, input)
+                const [connection] = await tx.$queryRaw<{ pid: number }[]>`
+                    SELECT pg_backend_pid() AS pid`
+                await prisma.$queryRaw`SELECT pg_terminate_backend(${connection?.pid}::int)`
+                await queryAfterTheCut(tx)
+                return true
+            })
+
+            const failed = await client.confirm(id, { key })
+            const reservedAfterFailure = await readReservations()
+            const retried = await client.confirm(id, { key })
+
+            expect(failed.status).toBe(503)
+            expect(failed.body).toMatchObject({ code: 'SERVICE_UNAVAILABLE' })
+            expect(failed.headers['retry-after']).toMatch(/^[1-9]\d*$/)
+            expect(reservedAfterFailure).toEqual(NOTHING_RESERVED)
+            expect(retried.status).toBe(202)
+        },
+    )
 
     it('confirm_whenRatesChangedAfterQuoting_keepsTheQuotedValues', async () => {
         const { id } = await client.quote(['INV-001'])

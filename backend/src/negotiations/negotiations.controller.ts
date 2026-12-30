@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from 
 import {
     ApiAcceptedResponse,
     ApiBadRequestResponse,
+    ApiBody,
     ApiConflictResponse,
     ApiCreatedResponse,
     ApiForbiddenResponse,
@@ -21,6 +22,7 @@ import { ErrorResponse } from '../common/errors/error-response.dto'
 import type { IdempotentRequest } from '../common/idempotency/idempotent.decorator'
 import { Idempotent } from '../common/idempotency/idempotent.decorator'
 import { CreateQuoteRequest } from './dto/create-quote.dto'
+import { EmptyRequest } from './dto/empty-request.dto'
 import { NegotiationDetail } from './dto/negotiation-detail.dto'
 import { NegotiationPage, NegotiationPageQuery } from './dto/negotiation-page.dto'
 import { NegotiationParams } from './dto/negotiation-params.dto'
@@ -68,6 +70,7 @@ export class NegotiationsController {
     @HttpCode(HttpStatus.ACCEPTED)
     @ApiOperation({ summary: 'Confirm a quote and reserve its credit and invoices' })
     @ApiHeader({ name: 'Idempotency-Key', required: true, schema: { format: 'uuid' } })
+    @ApiBody({ type: EmptyRequest, required: false })
     @ApiAcceptedResponse({ type: NegotiationStatusResponse })
     @ApiBadRequestResponse({
         type: ErrorResponse,
@@ -88,6 +91,7 @@ export class NegotiationsController {
     confirmQuote(
         @CurrentUser() supplier: SupplierUser,
         @Idempotent() request: IdempotentRequest,
+        @Body() _body: EmptyRequest,
         @Param() { id }: NegotiationParams,
     ): Promise<NegotiationStatusResponse> {
         return this.negotiationsService.confirmQuote(supplier, request, id)
@@ -98,6 +102,7 @@ export class NegotiationsController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({ summary: 'Cancel a confirmed negotiation and release what it reserved' })
     @ApiHeader({ name: 'Idempotency-Key', required: true, schema: { format: 'uuid' } })
+    @ApiBody({ type: EmptyRequest, required: false })
     @ApiOkResponse({ type: NegotiationStatusResponse })
     @ApiBadRequestResponse({
         type: ErrorResponse,
@@ -114,6 +119,7 @@ export class NegotiationsController {
     cancelNegotiation(
         @CurrentUser() supplier: SupplierUser,
         @Idempotent() request: IdempotentRequest,
+        @Body() _body: EmptyRequest,
         @Param() { id }: NegotiationParams,
     ): Promise<NegotiationStatusResponse> {
         return this.negotiationsService.cancelNegotiation(supplier, request, id)
@@ -124,6 +130,7 @@ export class NegotiationsController {
     @HttpCode(HttpStatus.ACCEPTED)
     @ApiOperation({ summary: 'Retry a failed disbursement in a new cycle of attempts' })
     @ApiHeader({ name: 'Idempotency-Key', required: true, schema: { format: 'uuid' } })
+    @ApiBody({ type: EmptyRequest, required: false })
     @ApiAcceptedResponse({ type: NegotiationStatusResponse })
     @ApiBadRequestResponse({
         type: ErrorResponse,
@@ -140,6 +147,7 @@ export class NegotiationsController {
     retryDisbursement(
         @CurrentUser() operator: AuthenticatedUser,
         @Idempotent() request: IdempotentRequest,
+        @Body() _body: EmptyRequest,
         @Param() { id }: NegotiationParams,
     ): Promise<NegotiationStatusResponse> {
         return this.negotiationOperatorService.retryDisbursement(operator.id, request, id)
@@ -150,6 +158,7 @@ export class NegotiationsController {
     @HttpCode(HttpStatus.OK)
     @ApiOperation({ summary: 'Close a failed disbursement that treasury confirms as not paid' })
     @ApiHeader({ name: 'Idempotency-Key', required: true, schema: { format: 'uuid' } })
+    @ApiBody({ type: EmptyRequest, required: false })
     @ApiOkResponse({ type: NegotiationStatusResponse })
     @ApiBadRequestResponse({
         type: ErrorResponse,
@@ -167,6 +176,7 @@ export class NegotiationsController {
     closeNegotiation(
         @CurrentUser() operator: AuthenticatedUser,
         @Idempotent() request: IdempotentRequest,
+        @Body() _body: EmptyRequest,
         @Param() { id }: NegotiationParams,
     ): Promise<NegotiationStatusResponse> {
         return this.negotiationOperatorService.closeNegotiation(operator.id, request, id)
