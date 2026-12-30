@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 2.** Están implementados el modelo de datos, la semilla y la base de la API (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 3.** Están implementados el modelo de datos, la semilla, la base de la API y el cálculo (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -29,7 +29,16 @@ Un monolito modular con NestJS. Por ahora solo publica la ruta de salud.
 | Filtro de errores | Es el único que convierte errores en respuestas HTTP. La causa queda en los logs, nunca en la respuesta |
 | Límites de tiempo | Conectar con la base, esperar una conexión libre y la ruta de salud tienen un tiempo máximo |
 
-_Pendiente: reglas de negocio, worker, tesorería simulada y frontend._
+### Cálculo (implementado)
+
+Funciones puras en `backend/src/pricing/`: reciben la fecha, los festivos y la tabla de tasas, y no consultan la base. Así la lista de facturas y la cotización usarán la misma cuenta.
+
+| Tema | Cómo se resuelve |
+|---|---|
+| Dinero | Decimal exacto. El descuento y la comisión se redondean una vez por factura, con mitad hacia arriba, y los totales suman esos valores |
+| Fechas | El día se toma en Bogotá, sin importar la zona horaria del servidor. El plazo cuenta días calendario |
+
+_Pendiente: rutas de negocio, worker, tesorería simulada y frontend._
 
 ## 2. Decisiones
 

@@ -192,6 +192,56 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 3. Cálculo (2026-12-30)
+
+### Fecha valor, plazo, tasa, descuento, comisión, neto y totales
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 3 de workflow.md. Antes de planear, lee backend-nestjs.md y sigue sus reglas.
+
+  - Solo funciones puras de cálculo: fecha valor, plazo, tasa, descuento, comisión, neto y totales. Sin rutas ni consultas a la base.
+  - Las tasas y los festivos llegan como parámetros, no se escriben en el código.
+  - No adelantes la elegibilidad: es de la fase 5.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - Los tres vectores del Anexo B den exacto, comparados como texto.
+  - Pasen los vectores a mano y los límites de business-rules.md §2.
+  - Los totales de un lote sumen valores ya redondeados.
+  - La fecha valor use el día de Bogotá: 23:59 y 00:00 dan días distintos, aunque la máquina tenga otra zona horaria.
+  - Los valores esperados de las pruebas salgan del enunciado o de una cuenta a mano, nunca del código.
+
+  Al final agrega la fase 3 en AI_USAGE.md, con el formato de la fase 2 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** tener el cálculo financiero exacto y probado antes de usarlo en facturas y cotizaciones. La IA partió de RN-01 a RN-07, del Anexo B y de los vectores de `business-rules.md`, con un plan que aprobé y que mostraba la cuenta de cada valor esperado.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Fechas | Día de Bogotá, fecha valor según los festivos recibidos y plazo en días calendario |
+  | Tasa | Búsqueda en la tabla recibida. Fuera de ella no hay tasa |
+  | Dinero | Descuento, comisión y neto por factura, y totales que suman valores ya redondeados |
+  | Pruebas | 39 unitarias nuevas. En total, 67 unitarias y 39 e2e. Las unitarias corren como si la máquina estuviera en Tokio |
+  | Errores puestos a propósito | Con redondeo a mitad par fallaron 3 pruebas, y al usar la zona horaria de la máquina, otras 3 |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Tasas y festivos | Pedí que lleguen como parámetros, no escritos en el código | Están en la base y pueden cambiar. Si estuvieran en el código, habría que modificarlo cada vez |
+  | Valores esperados | Pedí que salgan del enunciado o de una cuenta a mano, nunca del código | Si salieran del código, la prueba pasaría aunque el cálculo estuviera mal |
+
+- **Cómo lo verifiqué:**
+  - Ejecuté manualmente las pruebas con los vectores de referencia del Anexo B y comprobé que los valores coinciden.
+  - Revisé el código de las funciones puras y de sus pruebas.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |

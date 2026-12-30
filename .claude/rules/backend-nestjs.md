@@ -149,9 +149,10 @@ Test business rules and required scenarios, not framework wiring, mappers, or ge
 
 ```ts
 it('calculateInvoicePricing_whenDiscountEndsInHalfCent_roundsUp', () => {
-    const invoice = { amount: new Prisma.Decimal('1006.00'), dueDate: '2026-04-01' }
+    const amount = new Prisma.Decimal('1006.00')
+    const annualRate = new Prisma.Decimal('0.0900')
 
-    const pricing = calculateInvoicePricing(invoice, '2026-03-02')
+    const pricing = calculateInvoicePricing({ amount, termDays: 30, annualRate })
 
     expect(pricing.discount.toFixed(2)).toBe('7.55')
 })
