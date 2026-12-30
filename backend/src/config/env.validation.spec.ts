@@ -4,6 +4,7 @@ const VALID_ENVIRONMENT = {
     DATABASE_URL: 'postgresql://user:hidden-password@localhost:5432/early_payment?schema=public',
     BUSINESS_CLOCK_START: '2026-03-02T10:00:00-05:00',
     CORS_ORIGIN: 'http://localhost:4200',
+    JWT_SECRET: 's'.repeat(32),
 }
 
 const captureMessage = (environment: NodeJS.ProcessEnv): string => {
@@ -27,10 +28,14 @@ describe('validateEnvironment', () => {
             DATABASE_CONNECTION_LIMIT: 10,
             DATABASE_POOL_TIMEOUT_SECONDS: 2,
             DATABASE_CONNECT_TIMEOUT_SECONDS: 3,
+            RATE_LIMIT_WRITES_PER_MINUTE: 300,
+            RATE_LIMIT_READS_PER_MINUTE: 600,
+            RATE_LIMIT_LOGIN_PER_MINUTE: 10,
+            TRUST_PROXY_HOPS: 0,
         })
     })
 
-    it.each(['DATABASE_URL', 'BUSINESS_CLOCK_START', 'CORS_ORIGIN'])(
+    it.each(['DATABASE_URL', 'BUSINESS_CLOCK_START', 'CORS_ORIGIN', 'JWT_SECRET'])(
         'validateEnvironment_when_%s_isMissingOrEmpty_namesIt',
         name => {
             const missing = captureMessage({ ...VALID_ENVIRONMENT, [name]: undefined })
@@ -51,6 +56,11 @@ describe('validateEnvironment', () => {
         ['BUSINESS_CLOCK_START', 'REAL'],
         ['CORS_ORIGIN', '*'],
         ['CORS_ORIGIN', 'http://localhost:4200/path'],
+        ['JWT_SECRET', 's'.repeat(31)],
+        ['RATE_LIMIT_WRITES_PER_MINUTE', '-7'],
+        ['RATE_LIMIT_READS_PER_MINUTE', 'many'],
+        ['RATE_LIMIT_LOGIN_PER_MINUTE', '-7'],
+        ['TRUST_PROXY_HOPS', '-1'],
         ['PORT', '70000'],
         ['PORT', '30a0'],
         ['DATABASE_CONNECTION_LIMIT', '-7'],

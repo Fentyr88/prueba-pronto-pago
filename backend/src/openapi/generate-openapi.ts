@@ -19,6 +19,8 @@ const generateOpenApi = async (): Promise<void> => {
     const description = new DocumentBuilder()
         .setTitle('Early Invoice Payment API')
         .setVersion('1.0')
+        .addBearerAuth()
+        .addSecurityRequirements('bearer')
         .build()
     const document = SwaggerModule.createDocument(app, description)
 

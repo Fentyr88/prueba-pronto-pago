@@ -1,5 +1,7 @@
 import { Body, Controller, Get, Post } from '@nestjs/common'
+import { SkipThrottle } from '@nestjs/throttler'
 import { Matches } from 'class-validator'
+import { Public } from '../../src/auth/public.decorator'
 import { DomainError } from '../../src/common/errors/domain-error'
 import { PrismaService } from '../../src/prisma/prisma.service'
 
@@ -8,6 +10,8 @@ class ProbeRequest {
     invoiceId!: string
 }
 
+@Public()
+@SkipThrottle()
 @Controller('probe')
 export class ErrorProbeController {
     constructor(private readonly prisma: PrismaService) {}

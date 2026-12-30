@@ -8,6 +8,11 @@ import { translateError } from '../errors/translate-error'
 import { getRequestPath } from '../http/request-path'
 
 const RETRY_AFTER_SECONDS = 5
+const SECURITY_STATUSES: readonly number[] = [
+    HttpStatus.UNAUTHORIZED,
+    HttpStatus.FORBIDDEN,
+    HttpStatus.TOO_MANY_REQUESTS,
+]
 
 const describeCause = (exception: unknown): Record<string, unknown> => {
     if (exception instanceof Prisma.PrismaClientKnownRequestError) {
@@ -41,6 +46,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
             path: getRequestPath(request),
         }
 
+        if (SECURITY_STATUSES.includes(statusCode)) {
+            this.logger.warn({ event: 'request_rejected', code })
+        }
         if (Number(statusCode) >= Number(HttpStatus.INTERNAL_SERVER_ERROR)) {
             this.logger.error({ event: 'request_failed', code, ...describeCause(exception) })
         }

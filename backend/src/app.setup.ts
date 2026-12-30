@@ -16,6 +16,7 @@ export const configureApp = (app: NestExpressApplication): void => {
     const environment = app.get(EnvironmentVariables)
 
     app.useLogger(new CorrelatedLogger())
+    app.set('trust proxy', environment.TRUST_PROXY_HOPS)
     app.use(assignCorrelationId, logFinishedRequest)
     app.use(helmet())
     app.enableCors({

@@ -1,5 +1,6 @@
 import { NestExpressApplication } from '@nestjs/platform-express'
 import request from 'supertest'
+import { captureOutput } from './setup/captured-output'
 import { ErrorProbeController } from './setup/error-probe.controller'
 import { createTestApplication } from './setup/test-application'
 
@@ -23,13 +24,7 @@ describe('correlation', () => {
     })
 
     beforeEach(() => {
-        writtenLines = []
-        const captureLine = (chunk: string | Uint8Array): boolean => {
-            writtenLines.push(chunk.toString())
-            return true
-        }
-        jest.spyOn(process.stdout, 'write').mockImplementation(captureLine)
-        jest.spyOn(process.stderr, 'write').mockImplementation(captureLine)
+        writtenLines = captureOutput()
     })
 
     afterEach(() => jest.restoreAllMocks())

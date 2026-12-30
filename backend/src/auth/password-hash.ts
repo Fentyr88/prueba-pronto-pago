@@ -1,4 +1,4 @@
-import { randomBytes, scrypt, ScryptOptions } from 'node:crypto'
+import { randomBytes, scrypt, ScryptOptions, timingSafeEqual } from 'node:crypto'
 
 const ALGORITHM = 'scrypt'
 const COST = 32_768
@@ -15,6 +15,21 @@ const deriveKey = (password: string, salt: Buffer, options: ScryptOptions): Prom
         )
     })
 
+const formatHash = (salt: Buffer, key: Buffer): string =>
+    [
+        ALGORITHM,
+        COST,
+        BLOCK_SIZE,
+        PARALLELIZATION,
+        salt.toString('base64'),
+        key.toString('base64'),
+    ].join('$')
+
+export const UNMATCHABLE_PASSWORD_HASH = formatHash(
+    Buffer.alloc(SALT_BYTES),
+    Buffer.alloc(KEY_BYTES),
+)
+
 export const hashPassword = async (password: string): Promise<string> => {
     const salt = randomBytes(SALT_BYTES)
     const key = await deriveKey(password, salt, {
@@ -23,12 +38,17 @@ export const hashPassword = async (password: string): Promise<string> => {
         p: PARALLELIZATION,
         maxmem: MAX_MEMORY_BYTES,
     })
-    return [
-        ALGORITHM,
-        COST,
-        BLOCK_SIZE,
-        PARALLELIZATION,
-        salt.toString('base64'),
-        key.toString('base64'),
-    ].join('$')
+    return formatHash(salt, key)
+}
+
+export const verifyPassword = async (password: string, storedHash: string): Promise<boolean> => {
+    const [, cost, blockSize, parallelization, salt = '', key = ''] = storedHash.split('$')
+    const storedKey = Buffer.from(key, 'base64')
+    const candidateKey = await deriveKey(password, Buffer.from(salt, 'base64'), {
+        N: Number(cost),
+        r: Number(blockSize),
+        p: Number(parallelization),
+        maxmem: MAX_MEMORY_BYTES,
+    })
+    return storedKey.length === candidateKey.length && timingSafeEqual(storedKey, candidateKey)
 }

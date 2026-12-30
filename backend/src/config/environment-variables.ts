@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer'
-import { IsInt, Matches, Max, Min, Validate } from 'class-validator'
+import { IsInt, Matches, Max, Min, MinLength, Validate } from 'class-validator'
 import { BusinessClockStartConstraint } from './business-clock-start.constraint'
 import { DatabaseUrlConstraint } from './database-url.constraint'
 
@@ -9,6 +9,9 @@ const MAX_PORT = 65_535
 const MAX_CONNECTION_LIMIT = 50
 const MAX_POOL_TIMEOUT_SECONDS = 60
 const MAX_CONNECT_TIMEOUT_SECONDS = 60
+const MIN_JWT_SECRET_LENGTH = 32
+const MAX_REQUESTS_PER_MINUTE = 100_000
+const MAX_PROXY_HOPS = 10
 
 const ToInteger = (): PropertyDecorator =>
     Transform(({ value }: { value: unknown }) =>
@@ -37,6 +40,11 @@ export class EnvironmentVariables {
     })
     CORS_ORIGIN!: string
 
+    @MinLength(MIN_JWT_SECRET_LENGTH, {
+        message: `$property must be a text of at least ${MIN_JWT_SECRET_LENGTH} characters`,
+    })
+    JWT_SECRET!: string
+
     @IsIntegerBetween(1, MAX_PORT)
     PORT: number = 3000
 
@@ -48,4 +56,16 @@ export class EnvironmentVariables {
 
     @IsIntegerBetween(1, MAX_CONNECT_TIMEOUT_SECONDS)
     DATABASE_CONNECT_TIMEOUT_SECONDS: number = 3
+
+    @IsIntegerBetween(1, MAX_REQUESTS_PER_MINUTE)
+    RATE_LIMIT_WRITES_PER_MINUTE: number = 300
+
+    @IsIntegerBetween(1, MAX_REQUESTS_PER_MINUTE)
+    RATE_LIMIT_READS_PER_MINUTE: number = 600
+
+    @IsIntegerBetween(1, MAX_REQUESTS_PER_MINUTE)
+    RATE_LIMIT_LOGIN_PER_MINUTE: number = 10
+
+    @IsIntegerBetween(0, MAX_PROXY_HOPS)
+    TRUST_PROXY_HOPS: number = 0
 }

@@ -1,5 +1,5 @@
 import { randomUUID, scryptSync } from 'node:crypto'
-import { hashPassword } from './password-hash'
+import { hashPassword, UNMATCHABLE_PASSWORD_HASH, verifyPassword } from './password-hash'
 
 const deriveKeyFromStoredParameters = (password: string, storedHash: string): string => {
     const [, cost, blockSize, parallelization, salt] = storedHash.split('$')
@@ -30,5 +30,35 @@ describe('hashPassword', () => {
         ])
 
         expect(firstHash).not.toBe(secondHash)
+    })
+})
+
+describe('verifyPassword', () => {
+    it('verifyPassword_whenPasswordMatches_returnsTrue', async () => {
+        const password = randomUUID()
+        const storedHash = await hashPassword(password)
+
+        const matches = await verifyPassword(password, storedHash)
+
+        expect(matches).toBe(true)
+    })
+
+    it('verifyPassword_whenPasswordDiffers_returnsFalse', async () => {
+        const storedHash = await hashPassword(randomUUID())
+
+        const matches = await verifyPassword(randomUUID(), storedHash)
+
+        expect(matches).toBe(false)
+    })
+
+    it('verifyPassword_whenHashIsTheUnmatchableOne_returnsFalseWithTheSameCost', async () => {
+        const storedHash = await hashPassword(randomUUID())
+
+        const matches = await verifyPassword(randomUUID(), UNMATCHABLE_PASSWORD_HASH)
+
+        expect(matches).toBe(false)
+        expect(UNMATCHABLE_PASSWORD_HASH.split('$').slice(0, 4)).toEqual(
+            storedHash.split('$').slice(0, 4),
+        )
     })
 })

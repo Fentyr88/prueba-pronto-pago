@@ -5,6 +5,18 @@ export const ERROR_CATALOG = {
         statusCode: HttpStatus.BAD_REQUEST,
         message: 'The request is not valid.',
     },
+    UNAUTHENTICATED: {
+        statusCode: HttpStatus.UNAUTHORIZED,
+        message: 'A valid access token is required.',
+    },
+    INVALID_CREDENTIALS: {
+        statusCode: HttpStatus.UNAUTHORIZED,
+        message: 'The email or the password is not correct.',
+    },
+    FORBIDDEN: {
+        statusCode: HttpStatus.FORBIDDEN,
+        message: 'Your role cannot use this route.',
+    },
     ROUTE_NOT_FOUND: {
         statusCode: HttpStatus.NOT_FOUND,
         message: 'The route does not exist.',
@@ -16,6 +28,10 @@ export const ERROR_CATALOG = {
     PAYLOAD_TOO_LARGE: {
         statusCode: HttpStatus.PAYLOAD_TOO_LARGE,
         message: 'The request body is too large.',
+    },
+    TOO_MANY_REQUESTS: {
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+        message: 'Too many requests. Try again later.',
     },
     INTERNAL_ERROR: {
         statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
