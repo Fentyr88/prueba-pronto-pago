@@ -1078,6 +1078,98 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 17. Revisión crítica (2026-12-30)
+
+### Buscar problemas que las pruebas no muestran
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial**:
+
+  ```text
+  Ejecuta solo la fase 17 de workflow.md: una revisión crítica de todo el proyecto. Lee technical-test.md completo y todas las reglas. No supongas que el código está bien porque las pruebas pasan, ni que un documento es cierto porque está escrito.
+
+  Primera parte, sin modificar nada. Busca problemas en:
+  - Las reglas RN-01 a RN-20, con casos de borde que las pruebas no cubran.
+  - Concurrencia: transacciones que se esperen entre sí, y reinicios en cualquier punto del pago.
+  - Seguridad: OWASP Top 10, mensajes de error, logs, dependencias con vulnerabilidades, cabeceras HTTP e imágenes de Docker.
+  - Frontend: operación sin resolver, sesión, errores, teclado, lector de pantalla y celular.
+  - Documentos que digan algo distinto de lo que hace el código.
+
+  Entrégame una tabla con máximo 15 hallazgos, del más grave al menos grave: qué pasa, cómo reproducirlo, archivo y línea, gravedad y corrección propuesta. Incluye solo problemas que hayas comprobado. Lo que no pudiste comprobar va aparte. Si un área está bien, dilo y no inventes hallazgos.
+
+  Espera a que yo elija cuáles corregir.
+
+  Al final agrega la fase 17 en AI_USAGE.md, con el formato de la fase 16 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** encontrar fallas antes de entregar, sin dar por bueno el código porque las pruebas pasan. La IA revisó el enunciado, las reglas, el código, los documentos y probó la aplicación en un proyecto de Docker aparte.
+
+- **Resultado:**
+
+  | Parte | Qué encontró o generó la IA |
+  |---|---|
+  | Revisión | 13 hallazgos, ninguno de pagos dobles, cupo negativo, datos ajenos |
+  | Prueba de carga | Tres instancias con apagados forzosos: 68 negociaciones pagadas con 68 pagos, y el cupo nunca fue negativo |
+  | Punto 4 | Un cuerpo mal formado al cotizar respondía `500`. Ahora responde `400` |
+  | Punto 5 | Al enviar el ingreso con errores, el foco pasa al primer campo que se debe corregir |
+  | Punto 6 | El mensaje al no poder cancelar ya no afirma que el pago empezó: también salía si ya estaba cancelada |
+  | Punto 7 | ARCHITECTURE incluye reintentar y cerrar |
+  | Punto 9 | Todas las respuestas de la API llevan `Cache-Control: no-store` |
+  | Punto 13 | Confirmar, cancelar, reintentar y cerrar ignoraban el contenido. Ahora rechazan cualquier campo, igual que cotizar |
+  | Hallazgo A | Con una sesión anterior a `db:reset`, las escrituras respondían `500` y "Reintentar" no servía. Ahora responden `401` y se vuelve al ingreso |
+  | Hallazgo B | Al cortar la base a mitad de una solicitud, 44 de 104 respuestas fallidas fueron `500`. Ahora la pérdida de conexión responde `503` |
+  | Hallazgo C | El foco del teclado se perdía al cambiar de pantalla. Ahora pasa al contenido principal y, al confirmar, cancelar, reintentar o cerrar, al título |
+  | Pruebas | Las de cada corrección de comportamiento fallaron antes y pasaron después. En total: 96 unitarias y 191 e2e del backend, 61 unitarias y 70 de navegador del frontend |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Forma de revisar | Pedí la lista de problemas sin modificar nada, y elegí después | Que las pruebas pasen no demuestra que el código esté bien |
+  | Puntos 4, 5, 6, 7 y 9 | Los aprobé, con una prueba que fallara primero en los cuatro de comportamiento | Son cambios de pocas líneas: corrigen un error `500`, un mensaje falso y un documento atrasado, mejoran la accesibilidad y evitan copias de datos financieros en el navegador |
+  | Punto 13 | Corregirlo con la validación que ya existía | Debe funcionar igual que cotizar |
+  | Hallazgos A y B | Corregirlos sin consultar al usuario en cada solicitud, y sin convertir otros errores en `503` | `db:reset` se usa entre escenarios, y una sesión vieja debe llevar al ingreso. Un corte de la base es temporal, y `503` indica que se puede reintentar |
+  | Foco del teclado | Moverlo solo cuando cambia la pantalla, no al filtrar ni en la primera carga. Si crecía o rompía otra prueba, se quitaba | Al filtrar o cambiar de página solo cambian los parámetros de la dirección |
+  | Hora de la línea de tiempo | Solo anotarla en las limitaciones | Solo ocurre con una fecha simulada. Los pasos conservan su orden, y la base guarda también la hora real |
+
+- **Cómo lo verifiqué:**
+  - Leí y analicé todos los hallazgos hasta entenderlos, y después elegí cuáles corregir.
+  - Revisé los planes antes de aprobarlos. La IA proponía solo anotar el punto 13, y pedí corregirlo: la API debe fallar si el JSON trae campos que no corresponden.
+  - Leí los cambios de README y ARCHITECTURE. La frase "publica las rutas" podía entenderse como rutas sin autenticación, y ahora dice cuáles exigen token.
+
+## Fase 18. Documentación final (2026-12-30)
+
+### Terminar los documentos de la entrega
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial**:
+
+  ```text
+  Ejecuta solo la fase 18 de workflow.md: la documentación final. Revisa solo ARCHITECTURE.md, BUSINESS_SUMMARY.md y AI_USAGE.md. Las pruebas y la copia limpia las hago yo; no las ejecutes. Lee technical-test.md completo. Todo lo que escribas debe coincidir con el código: compruébalo antes de escribirlo.
+  ```
+
+- **Objetivo y contexto:** terminar los tres documentos que tenían partes pendientes, sin cambiar código. La IA partió del enunciado, el código, los commits y los documentos de las fases anteriores.
+
+- **Resultado:**
+
+  | Documento | Qué generó la IA |
+  |---|---|
+  | ARCHITECTURE | Escalabilidad y alarmas de la vista de AWS, la tarea de pagos atascados, y el CI y los correos como mejoras. Sin notas de fases. También dibujó en Mermaid los diagramas de arquitectura y de recorrido por rol |
+  | BUSINESS_SUMMARY | Dejó de ser borrador: incluye cancelar, los días hábiles, los tres intentos y lo que decide el banco si un pago falla |
+  | AI_USAGE | La Reflexión, con ejemplos de este registro |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Diagramas | Propuse agregar dos: uno de arquitectura y uno de flujo, con el backend y el frontend desde que un usuario ingresa, según su rol | Uno muestra las piezas y cómo se comunican; el otro, qué hace cada rol |
+
+- **Cómo lo verifiqué:**
+  - Releí todo nuevamente, y complementé y terminé lo que hacía falta.
+  - Revisé los dos diagramas: seguí su flujo paso a paso, e identifiqué y analicé cada pieza.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -1104,7 +1196,7 @@ Registro cronológico de las interacciones relevantes.
 | 14 | El plan no aclaraba qué pasa si el tiempo llega a cero mientras no se sabe si la confirmación llegó | Yo, al revisar el plan | Se puede consultar o reintentar, con su prueba |
 | 14 | Su prueba con teclado ponía el foco en "Cotizar" antes de que el botón se habilitara, y fallaba solo a veces | La IA, al ejecutar todas las pruebas juntas | La prueba espera a que el botón esté activo. Se repitió 8 veces sin fallas |
 | 15 | El plan decía que la operación "no se aplicó" si al consultar nada había cambiado | Yo, al revisar el plan | Dice "Todavía no hay cambios" y ofrece tres opciones |
-
+| 17 | Su prueba con teclado presionaba Tab antes de que abriera el diálogo de cierre, y fallaba solo a veces | Yo, al ejecutar todas las pruebas antes de subir los cambios | La prueba espera el foco en cada botón. Se repitió 20 veces sin fallas |
 
 ## Protección de información
 
@@ -1113,7 +1205,18 @@ Registro cronológico de las interacciones relevantes.
 - La contraseña de los usuarios de prueba no está en el repositorio: se configura en `.env`, y la base guarda solo su hash.
 - `.env` está en `.gitignore`. Desde la fase 1, gitleaks revisa los cambios antes de cada commit.
 - Pedí a la IA no leer ni mostrar `.env`.
+- La contraseña de la base en Docker, `POSTGRES_PASSWORD`, también está solo en `.env`. En la fase 18, gitleaks revisó los commits del historial y no encontró secretos.
 
 ## Reflexión
 
-Se completa al final, con ejemplos de este trabajo.
+**Ventajas**
+
+- **Comprueba si una prueba sirve.** En la fase 8 quitó un bloqueo a propósito y descubrió que su propia prueba seguía pasando. La corrigió para que no dependiera del azar.
+- **Encuentra fallas que las pruebas no muestran.** En la fase 17 cortó la base a mitad de las solicitudes, y 44 de 104 respuestas fallidas fueron `500`. Ahora ese caso responde `503`.
+- **Repite una comprobación muchas veces.** En la fase 11 procesó 90 negociaciones con 47018 mensajes repetidos, y el resultado fue de 90 pagos.
+
+**Límites**
+
+- **No siempre ve las consecuencias de negocio.** En la fase 0, su diseño pagaba un sábado con un descuento calculado desde el martes. Lo encontré al analizar ese caso.
+- **Sus planes dejan casos sin aclarar.** En la fase 14 no decía qué pasa si el tiempo llega a cero sin saber si la confirmación llegó. Por eso revisé cada plan antes de aprobarlo.
+- **Puede actuar sin consultar.** En la fase 1 creó una instancia temporal de PostgreSQL, aunque pedí usar la mía. Lo vi en un comando, y la IA repitió las pruebas en mi base.

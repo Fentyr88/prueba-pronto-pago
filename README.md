@@ -247,7 +247,7 @@ La colección [early-payment.postman_collection.json](docs/requests/early-paymen
 
 Antes de usar la carpeta de ingreso, cree en Postman la variable **global** `seedUserPassword` con la contraseña de los usuarios de prueba. Cada ingreso guarda su token en otra global: `supplier1Token`, `supplier2Token` u `operatorToken`. Las globales no se exportan con la colección. No guarde como ejemplo la respuesta de un ingreso correcto: el token quedaría en el archivo.
 
-Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay una por escenario: de `ES-01` a `ES-12`. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
+Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Repítala después de cada `pnpm db:reset`, porque los usuarios se crean de nuevo. Hay una por escenario: de `ES-01` a `ES-12`. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
 
 - `ES-01` espera hasta que el pago termina, unos 20 segundos.
 - `ES-06`, `ES-07` y `ES-08` cambian la respuesta de tesorería. Antes de la primera, ejecute `pnpm db:reset` para tener cupo. Antes de cada una, reinicie la API con su modo en `TREASURY_MODE` y repita la carpeta de ingreso. Cada una espera el resultado, menos de un minuto. Al final, vuelva a `OK`.
@@ -349,8 +349,8 @@ Las pruebas e2e del backend usan la base de `DATABASE_URL`, pero en un esquema p
 - No hay hora de corte: el día cambia a medianoche de UTC-5. Un banco real suele cerrar los pagos antes.
 - Si un pago falla y sale días después, el proveedor recibe el neto cotizado, sin compensación por la demora. En una operación real lo definiría el contrato.
 - Si `BUSINESS_CLOCK_START` es una fecha, el reloj vuelve a ella al reiniciar el backend. Una cotización anterior al reinicio podría durar más de 15 minutos. Con `real` no ocurre.
+- Por lo mismo, después de reiniciar con una fecha simulada, la línea de tiempo puede mostrar una hora anterior a la del paso previo, y la lista de negociaciones puede no quedar de la más reciente a la más antigua. Los pasos sí conservan su orden, y la base guarda también la hora real de cada uno. Con `real` no ocurre.
 - El límite de solicitudes se cuenta en la memoria de cada instancia: con varias, el límite real se multiplica, y al reiniciar vuelve a cero. En AWS lo complementaría WAF.
 - Con Docker, quien controla Docker en el equipo puede ver las variables de los contenedores. En AWS los secretos estarían en Secrets Manager.
 - No hay cierre de sesión en el backend: "Cerrar sesión" borra el token del navegador, pero ese token sirve hasta que vence.
-
 

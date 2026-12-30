@@ -276,7 +276,7 @@ Shape: `{ statusCode, code, message, details[], correlationId, timestamp, path }
 | Status | Codes |
 |---|---|
 | 400 | `VALIDATION_FAILED`, `IDEMPOTENCY_KEY_REQUIRED` |
-| 401 | `UNAUTHENTICATED` (missing, expired, or altered token), `INVALID_CREDENTIALS` |
+| 401 | `UNAUTHENTICATED` (missing, expired, or altered token, or a write whose user no longer exists), `INVALID_CREDENTIALS` |
 | 403 | `FORBIDDEN` (wrong role, checked before looking up the resource) |
 | 404 | `NEGOTIATION_NOT_FOUND`, `CREDIT_LINE_NOT_FOUND`, `ROUTE_NOT_FOUND` |
 | 409 | `INSUFFICIENT_CREDIT`, `QUOTE_EXPIRED`, `NEGOTIATION_NOT_CONFIRMABLE`, `NEGOTIATION_NOT_CANCELLABLE`, `NEGOTIATION_NOT_RETRYABLE`, `NEGOTIATION_NOT_CLOSABLE`, `PAYMENT_ALREADY_EXECUTED`, `REQUEST_IN_PROGRESS`, `CONFLICT` (duplicate not handled by a more specific code) |

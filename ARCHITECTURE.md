@@ -1,10 +1,82 @@
 # Arquitectura
 
-> **Estado: fase 16.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento, el pago con sus reintentos, la detección de pagos atascados, las acciones del operador, el frontend completo y la ejecución con Docker (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+La sección 1 describe lo que está construido y corre en su máquina. La sección 4 es una propuesta para producción en AWS: no se despliega nada.
 
 ## 1. Vista local
 
-### Persistencia (implementada)
+### Arquitectura
+
+Las piezas que corren en su máquina y cómo se comunican.
+
+```mermaid
+flowchart TB
+    PR[Proveedor] --> WEB
+    OP[Operador del banco] --> WEB
+    WEB[Frontend: Angular<br/>pantallas según el rol]
+    subgraph API[API: un solo proceso de NestJS]
+        GUA[Controles de acceso<br/>token, límite de solicitudes y rol]
+        IDE[Idempotencia<br/>un solo efecto por clave]
+        NEG[Negocio<br/>facturas, cupo y negociaciones]
+    end
+    DB[(PostgreSQL<br/>negocio, auditoría, claves<br/>y mensajes de pago)]
+    subgraph BG[Segundo plano, en el mismo proceso]
+        JOB[Tareas periódicas<br/>vencer cotizaciones, borrar claves<br/>y avisar de pagos atascados]
+        WRK[Proceso de pago<br/>cada 2 segundos]
+        TES[Tesorería simulada<br/>registro de pagos ejecutados]
+    end
+    WEB <-->|JSON y JWT| GUA
+    GUA -->|escrituras| IDE
+    GUA -->|consultas| NEG
+    IDE --> NEG
+    NEG <-->|una transacción por escritura| DB
+    DB <--> JOB
+    DB <-->|mensajes, estado y cupo| WRK
+    WRK <-->|consulta y paga| TES
+```
+
+- **Síncrono:** la API confirma y responde sin esperar el pago. El cambio, la clave y el mensaje de pago se guardan en la misma transacción.
+- **Asíncrono:** el proceso de pago toma los mensajes, consulta o paga en tesorería y guarda el resultado. Un mensaje puede repetirse, pero el pago no.
+- La tesorería simulada guarda sus pagos en la misma base, en una tabla propia. Cerrar una negociación también la consulta antes de liberar el cupo.
+
+### Recorrido por rol
+
+Desde el ingreso, el rol decide qué pantallas ve cada persona y qué acepta la API.
+
+```mermaid
+flowchart TB
+    USR[Usuario]
+    subgraph FE[Frontend]
+        LOG[Pantalla de ingreso]
+        ROL{¿Qué rol tiene?}
+        subgraph PRO[Pantallas del proveedor]
+            FAC[Facturas y cupo]
+            COT[Cotización<br/>confirmar]
+            NEP[Sus negociaciones<br/>consultar y cancelar]
+        end
+        subgraph OPE[Pantallas del operador]
+            NEO[Todas las negociaciones<br/>filtrar, reintentar y cerrar]
+        end
+    end
+    subgraph BE[Backend]
+        AUT[Ingreso<br/>comprueba la contraseña]
+        GUA[Controles de acceso<br/>token, límite de solicitudes y rol]
+        NEG[Negocio<br/>reglas y dueño de cada recurso]
+    end
+    USR -->|correo y contraseña| LOG
+    LOG -->|solicita el ingreso| AUT
+    AUT -->|JWT con el rol| ROL
+    ROL -->|SUPPLIER| FAC
+    ROL -->|OPERATOR| NEO
+    FAC -->|cotizar| COT
+    COT -->|confirmada| NEP
+    PRO -->|solicitudes con JWT| GUA
+    OPE -->|solicitudes con JWT| GUA
+    GUA -->|permitidas| NEG
+```
+
+El frontend usa el rol solo para mostrar las pantallas correctas. Quien autoriza es la API, en cada solicitud: sin un token válido responde `401`; con otro rol, `403`; y si el recurso es de otro proveedor, `404`, igual que si no existiera.
+
+### Persistencia
 
 PostgreSQL 17 con Prisma. Las reglas críticas están en la base, para que se cumplan aunque falle el código o haya varias instancias:
 
@@ -17,9 +89,9 @@ PostgreSQL 17 con Prisma. Las reglas críticas están en la base, para que se cu
 | La auditoría no se edita ni se borra | Triggers que rechazan `UPDATE`, `DELETE` y `TRUNCATE` en `credit_movement` y `negotiation_event` |
 | El neto cuadra | `CHECK`: neto = valor − descuento − comisión, y mayor que 0 |
 
-### API (base implementada)
+### API
 
-Un monolito modular con NestJS. Por ahora publica las rutas de salud, ingreso, facturas, cupo y negociaciones: cotizar, confirmar, cancelar y consultar.
+Un monolito modular con NestJS. Ofrece las rutas de salud, ingreso, facturas, cupo y negociaciones: cotizar, confirmar, cancelar, consultar y, para el operador, reintentar y cerrar. Solo salud e ingreso funcionan sin token; las demás exigen un JWT válido y el rol correspondiente.
 
 | Pieza | Qué garantiza |
 |---|---|
@@ -31,9 +103,10 @@ Un monolito modular con NestJS. Por ahora publica las rutas de salud, ingreso, f
 | Token | JWT HS256 de 30 minutos, con algoritmo, emisor y audiencia fijos. Lleva usuario, rol y proveedor |
 | Controles de acceso | Tres, globales y en este orden: token, límite de solicitudes y rol. Una ruta nueva nace cerrada |
 | Límite de solicitudes | Por usuario en consultas y escrituras, y por IP en el ingreso. Se cuenta en la memoria de cada instancia |
+| Respuestas sin copia | Todas llevan `Cache-Control: no-store`, para que el navegador no guarde datos del proveedor |
 | Límites de tiempo | Conectar con la base, esperar una conexión libre y la ruta de salud tienen un tiempo máximo |
 
-### Cálculo (implementado)
+### Cálculo
 
 Funciones puras en `backend/src/pricing/`: reciben la fecha, los festivos y la tabla de tasas, y no consultan la base. La lista de facturas y la cotización usan la misma cuenta.
 
@@ -42,7 +115,7 @@ Funciones puras en `backend/src/pricing/`: reciben la fecha, los festivos y la t
 | Dinero | Decimal exacto. El descuento y la comisión se redondean una vez por factura, con mitad hacia arriba, y los totales suman esos valores |
 | Fechas | El día se toma en Bogotá, sin importar la zona horaria del servidor. El plazo cuenta días calendario |
 
-### Facturas y cupo (implementado)
+### Facturas y cupo
 
 | Tema | Cómo se resuelve |
 |---|---|
@@ -50,9 +123,9 @@ Funciones puras en `backend/src/pricing/`: reciben la fecha, los festivos y la t
 | Datos ajenos | El proveedor sale del token y va dentro de cada consulta. Un pagador ajeno responde el mismo 404 que uno inexistente |
 | Disponible | Límite − reservado − utilizado, calculado en el backend con decimal exacto |
 
-### Idempotencia (implementada)
+### Idempotencia
 
-Un módulo para todas las escrituras de negocio. Por ahora lo usan la cotización, la confirmación y la cancelación.
+Un módulo para todas las escrituras de negocio. Lo usan las cinco: cotizar, confirmar, cancelar, reintentar y cerrar.
 
 | Tema | Cómo se resuelve |
 |---|---|
@@ -62,7 +135,7 @@ Un módulo para todas las escrituras de negocio. Por ahora lo usan la cotizació
 | Rechazos de negocio | Se guardan los 409 y 422. Los demás errores no |
 | Vigencia | 24 horas en hora real. Cada hora se borran las vencidas |
 
-### Cotización (implementada)
+### Cotización
 
 | Tema | Cómo se resuelve |
 |---|---|
@@ -72,7 +145,7 @@ Un módulo para todas las escrituras de negocio. Por ahora lo usan la cotizació
 | Registro | El evento con usuario, hora y correlación se guarda en la misma transacción |
 | Conexiones | Cada cotización hace todas sus consultas con una sola conexión, la de su transacción. Así muchas a la vez no se bloquean entre sí |
 
-### Confirmación (implementada)
+### Confirmación
 
 Todo ocurre en una transacción, siempre en el mismo orden: clave, negociación, facturas por identificador y cupo. Así una confirmación puede esperar a otra, pero nunca se esperan mutuamente.
 
@@ -84,7 +157,7 @@ Todo ocurre en una transacción, siempre en el mismo orden: clave, negociación,
 | Últimas barreras | El `CHECK` del cupo y el índice único de facturas reservadas |
 | Registro | El evento y el movimiento de cupo llevan usuario, hora y correlación |
 
-### Consulta, cancelación y vencimiento (implementados)
+### Consulta, cancelación y vencimiento
 
 | Tema | Cómo se resuelve |
 |---|---|
@@ -95,7 +168,7 @@ Todo ocurre en una transacción, siempre en el mismo orden: clave, negociación,
 | Tarea y confirmación a la vez | La tarea salta las negociaciones bloqueadas. Una confirmación en curso termina, y la tarea ya no la toca |
 | Varias instancias | Cada una puede tener su tarea: el mismo salto evita que tomen la misma cotización |
 
-### Pago (implementado)
+### Pago
 
 Primero se anota, después se paga. Si ya hay una anotación, se consulta antes de pagar.
 
@@ -143,7 +216,7 @@ Si la API se apaga:
 | Hora | La espera y las reservas usan hora real. La fecha valor y el día hábil usan el reloj de negocio |
 | Correlación | El mensaje lleva la de la confirmación, que llega a eventos, movimiento y logs |
 
-### Negociaciones atascadas (implementado)
+### Negociaciones atascadas
 
 Un pago interrumpido se retoma solo. Esta tarea es para lo que no se resuelve así: cada minuto busca negociaciones en `DISBURSING` que no avanzan y deja un aviso `negotiation_stuck` en los logs, con su id, la hora de su último evento y su correlación. Solo lee.
 
@@ -155,7 +228,7 @@ Un pago interrumpido se retoma solo. Esta tarea es para lo que no se resuelve as
 
 El aviso se repite mientras siga atascada. Al empezar el día hábil puede salir uno de más, si la revisión ocurre en los 2 segundos previos a que el proceso de pagos tome el mensaje.
 
-### Acciones del operador (implementado)
+### Acciones del operador
 
 El operador usa las mismas consultas que el proveedor, sin el filtro por proveedor. Las dos acciones solo aplican a `DISBURSEMENT_FAILED`.
 
@@ -176,7 +249,7 @@ El operador usa las mismas consultas que el proveedor, sin el filtro por proveed
 | Reintentar y cerrar a la vez | Los dos bloquean el mensaje y la negociación. El segundo ve el estado que dejó el primero |
 | Correlación | El mensaje toma la del reintento, así los eventos y logs del ciclo nuevo llevan a esa solicitud |
 
-### Frontend (implementado)
+### Frontend
 
 Angular 21 con signals. Una pantalla usa un servicio, y el servicio llama a la API; los componentes solo muestran datos. Tiene el ingreso, las facturas con el cupo, la cotización con su confirmación, y la lista y el detalle de negociaciones, que comparten el proveedor y el operador.
 
@@ -220,7 +293,7 @@ Angular 21 con signals. Una pantalla usa un servicio, y el servicio llama a la A
 
 En ningún caso hay un pago doble ni un cupo negativo.
 
-### Contenedores (implementado)
+### Contenedores
 
 Docker es una alternativa a ejecutar con pnpm: usa el mismo código, sin cambios. Son tres servicios y un paso previo que termina solo.
 
@@ -363,7 +436,7 @@ El ingreso también cambia: en local lo resuelve la API con usuarios de prueba; 
 | Cognito | Gestor de identidades: usuarios, contraseñas, doble factor y roles; entrega el JWT. Se podría usar otro gestor de identidades |
 | ALB | Repartir solicitudes y retirar instancias que no responden a la ruta de salud |
 | ECS Fargate | Ejecutar la API, que debe responder siempre, sin administrar servidores |
-| EventBridge Scheduler | Activar las tareas: publicar pagos, vencer cotizaciones y borrar claves vencidas |
+| EventBridge Scheduler | Activar las tareas: publicar pagos, vencer cotizaciones, avisar de pagos atascados y borrar claves vencidas |
 | SQS y cola de fallidos | Entregar los pagos, repetir si la Lambda cae y apartar los que fallan siempre |
 | Lambda | Ejecutar pagos, tareas y correos solo cuando hay trabajo. Con concurrencia limitada, para no agotar las conexiones de la base |
 | SES | Enviar los avisos por correo desde un dominio verificado |
@@ -414,9 +487,25 @@ Los artefactos son las imágenes de la API y de las Lambdas, que se guardan en E
 | DynamoDB | Obligaría a rehacer la reserva atómica sin mejorar el caso |
 | EKS | Complejidad de operación sin beneficio para una API y tres funciones |
 
+### Escalabilidad y alarmas
 
+Los valores son puntos de partida: se ajustarían con una prueba de carga.
 
-_Pendiente, fase 18: escalabilidad, métricas y alarmas concretas._
+| Parte | Valor | Por qué |
+|---|---|---|
+| Instancias de la API | De 2 a 4 | Como mínimo, una por zona |
+| Conexiones de la base | 10 por instancia, el mismo valor que en local | Con 4 instancias son 40, y hasta 80 durante un despliegue |
+| Pagos a la vez | 5 | Protege la base y a tesorería |
+
+El límite está en el cupo: es una fila por pagador, así que las confirmaciones de un mismo pagador se atienden una tras otra. Las de pagadores distintos no se esperan.
+
+| Alarma | Suena con | Por qué |
+|---|---|---|
+| Pago atascado | 1 aviso `negotiation_stuck` | El aviso ya espera 5 minutos sin avances |
+| Cola de fallidos | 1 mensaje | Ya falló en todas sus entregas |
+| Pago fallido | 1 negociación en `DISBURSEMENT_FAILED` | El cupo sigue reservado hasta que el operador decida. Habría que agregar un evento a los logs, porque hoy solo queda en la base |
+| Errores `5xx` | Más del 1 % de las solicitudes en 5 minutos | Un error aislado no necesita atención inmediata |
+| Conexiones de la base | Más del 80 % en uso | Avisa antes de que se agoten |
 
 ## 5. Fallas y respuesta
 
@@ -439,3 +528,5 @@ _Pendiente, fase 18: escalabilidad, métricas y alarmas concretas._
 - Un pago enviado y aún en camino podría ejecutarse después de que la consulta del cierre diga "no hay pago". Se habría liberado el cupo de una negociación pagada. En producción, cerrar debería pedir a tesorería que anule la referencia antes de liberar el cupo.
 - Falta una conciliación diaria entre los pagos del banco y los registrados aquí. Detectaría cualquier diferencia que escape a los demás controles. En la prueba no se implementa, porque la tesorería es simulada.
 - El JWT en `sessionStorage` queda expuesto ante un XSS. En producción se usaría Cognito y cookies `HttpOnly`.
+- Falta un CI que ejecute las pruebas en cada cambio. Hoy corren en el equipo de quien desarrolla.
+- Faltan los avisos por correo. Hoy el proveedor y el operador deben entrar a la plataforma para ver el resultado de un pago.
