@@ -1,3 +1,5 @@
+process.env.TZ = 'Asia/Tokyo'
+
 export default {
     preset: 'ts-jest',
     testEnvironment: 'node',

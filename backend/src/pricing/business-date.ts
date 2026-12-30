@@ -1,0 +1,46 @@
+export type CalendarDate = string
+
+const BUSINESS_TIME_ZONE = 'America/Bogota'
+const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000
+const SUNDAY = 0
+const SATURDAY = 6
+
+const businessDateFormat = new Intl.DateTimeFormat('en-US', {
+    timeZone: BUSINESS_TIME_ZONE,
+    calendar: 'gregory',
+    numberingSystem: 'latn',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+})
+
+const toUtcMidnight = (date: CalendarDate): Date => new Date(`${date}T00:00:00.000Z`)
+
+const getNextCalendarDate = (date: CalendarDate): CalendarDate =>
+    new Date(toUtcMidnight(date).getTime() + MILLISECONDS_PER_DAY).toISOString().slice(0, 10)
+
+const isBusinessDay = (date: CalendarDate, holidays: readonly CalendarDate[]): boolean => {
+    const weekday = toUtcMidnight(date).getUTCDay()
+    return weekday !== SATURDAY && weekday !== SUNDAY && !holidays.includes(date)
+}
+
+export const toBusinessDate = (instant: Date): CalendarDate => {
+    const parts = businessDateFormat.formatToParts(instant)
+    const findPart = (type: Intl.DateTimeFormatPartTypes): string =>
+        parts.find(part => part.type === type)?.value ?? ''
+    return `${findPart('year')}-${findPart('month')}-${findPart('day')}`
+}
+
+export const getValueDate = (
+    businessDate: CalendarDate,
+    holidays: readonly CalendarDate[],
+): CalendarDate => {
+    let valueDate = businessDate
+    while (!isBusinessDay(valueDate, holidays)) {
+        valueDate = getNextCalendarDate(valueDate)
+    }
+    return valueDate
+}
+
+export const calculateTermDays = (valueDate: CalendarDate, dueDate: CalendarDate): number =>
+    (toUtcMidnight(dueDate).getTime() - toUtcMidnight(valueDate).getTime()) / MILLISECONDS_PER_DAY
