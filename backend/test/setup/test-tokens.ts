@@ -23,7 +23,8 @@ export const signSupplierToken = (options: JwtSignOptions = {}): string =>
 export const signOperatorToken = (options: JwtSignOptions = {}): string =>
     signToken(OPERATOR_CLAIMS, options)
 
-export const signTokenWithClaims = (claims: object): string => signToken(claims, {})
+export const signTokenWithClaims = (claims: object, options: JwtSignOptions = {}): string =>
+    signToken(claims, options)
 
 const encodeSegment = (content: object): string =>
     Buffer.from(JSON.stringify(content)).toString('base64url')

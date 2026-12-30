@@ -1,23 +1,27 @@
 import { randomUUID } from 'node:crypto'
 import { Injectable } from '@nestjs/common'
-import { NegotiationStatus, Prisma } from '@prisma/client'
+import { Negotiation, NegotiationInvoice, NegotiationStatus, Prisma } from '@prisma/client'
 import { SupplierUser } from '../auth/authenticated-user'
 import { ClockService } from '../common/clock/clock.service'
 import { getCorrelationId } from '../common/correlation/correlation-context'
 import { DomainError } from '../common/errors/domain-error'
 import { IdempotencyService } from '../common/idempotency/idempotency.service'
 import { IdempotentRequest } from '../common/idempotency/idempotent.decorator'
+import { CreditLinesService } from '../credit-lines/credit-lines.service'
 import {
     EligibleInvoice,
-    EvaluatedBatch,
+    EvaluatedInvoice,
     InvoicesService,
     RejectedInvoice,
 } from '../invoices/invoices.service'
 import { CalendarDate, getQuoteExpiry } from '../pricing/business-date'
 import { calculatePricingTotals, PricingTotals } from '../pricing/invoice-pricing'
+import { ConfirmedNegotiation } from './dto/confirmed-negotiation.dto'
 import { QuoteResponse } from './dto/quote-response.dto'
 
 type RejectionReason = RejectedInvoice['reason'] | 'MIXED_PAYERS'
+
+type StoredQuote = Negotiation & { invoices: NegotiationInvoice[] }
 
 interface Quote {
     id: string
@@ -41,11 +45,10 @@ const REJECTION_MESSAGES: Record<RejectionReason, string> = {
     MIXED_PAYERS: 'All the invoices must belong to the same payer.',
 }
 
-const isEligible = (invoice: EvaluatedBatch['invoices'][number]): invoice is EligibleInvoice =>
-    'pricing' in invoice
+const isEligible = (invoice: EvaluatedInvoice): invoice is EligibleInvoice => 'pricing' in invoice
 
 const findRejections = (
-    invoices: EvaluatedBatch['invoices'],
+    invoices: EvaluatedInvoice[],
 ): { invoiceId: string; reason: RejectionReason }[] => {
     const eligible = invoices.filter(isEligible)
     if (eligible.length < invoices.length) {
@@ -55,6 +58,30 @@ const findRejections = (
     return hasMixedPayers
         ? eligible.map(({ invoiceId }) => ({ invoiceId, reason: 'MIXED_PAYERS' }))
         : []
+}
+
+const createIneligibleError = (
+    rejections: { invoiceId: string; reason: RejectionReason }[],
+): DomainError =>
+    new DomainError(
+        'INVOICES_NOT_ELIGIBLE',
+        rejections.map(rejection => ({
+            ...rejection,
+            message: REJECTION_MESSAGES[rejection.reason],
+        })),
+    )
+
+const findStateRejection = (
+    { status, expiresAt }: Negotiation,
+    now: Date,
+): DomainError | undefined => {
+    const isExpired = status === NegotiationStatus.QUOTED && now >= expiresAt
+    if (isExpired || status === NegotiationStatus.EXPIRED) {
+        return new DomainError('QUOTE_EXPIRED')
+    }
+    return status === NegotiationStatus.QUOTED
+        ? undefined
+        : new DomainError('NEGOTIATION_NOT_CONFIRMABLE')
 }
 
 const toQuoteResponse = ({
@@ -89,6 +116,7 @@ export class NegotiationsService {
     constructor(
         private readonly idempotencyService: IdempotencyService,
         private readonly invoicesService: InvoicesService,
+        private readonly creditLinesService: CreditLinesService,
         private readonly clock: ClockService,
     ) {}
 
@@ -108,13 +136,7 @@ export class NegotiationsService {
             const eligible = invoices.filter(isEligible)
             const [firstInvoice] = eligible
             if (rejections.length > 0 || !firstInvoice) {
-                return new DomainError(
-                    'INVOICES_NOT_ELIGIBLE',
-                    rejections.map(rejection => ({
-                        ...rejection,
-                        message: REJECTION_MESSAGES[rejection.reason],
-                    })),
-                )
+                return createIneligibleError(rejections)
             }
             const quote = {
                 id: randomUUID(),
@@ -128,6 +150,80 @@ export class NegotiationsService {
             await this.storeQuote(tx, supplier, quote)
             return toQuoteResponse(quote)
         })
+    }
+
+    confirmQuote(
+        supplier: SupplierUser,
+        request: IdempotentRequest,
+        id: string,
+    ): Promise<ConfirmedNegotiation> {
+        return this.idempotencyService.execute(supplier.id, request, async tx => {
+            const quote = await this.lockQuote(tx, supplier.supplierId, id)
+            if (!quote) {
+                return new DomainError('NEGOTIATION_NOT_FOUND')
+            }
+            const confirmedAt = this.clock.now()
+            const rejection =
+                findStateRejection(quote, confirmedAt) ??
+                (await this.reserveQuote(tx, supplier.id, { quote, confirmedAt }))
+            return rejection ?? { id, status: NegotiationStatus.CONFIRMED }
+        })
+    }
+
+    private async lockQuote(
+        tx: Prisma.TransactionClient,
+        supplierId: string,
+        id: string,
+    ): Promise<StoredQuote | null> {
+        await tx.$queryRaw`
+            SELECT id FROM negotiation WHERE id = ${id}::uuid AND supplier_id = ${supplierId}
+            FOR NO KEY UPDATE`
+        return tx.negotiation.findUnique({
+            where: { id, supplierId },
+            include: { invoices: true },
+        })
+    }
+
+    private async reserveQuote(
+        tx: Prisma.TransactionClient,
+        actor: string,
+        { quote, confirmedAt }: { quote: StoredQuote; confirmedAt: Date },
+    ): Promise<DomainError | undefined> {
+        const rejections = findRejections(
+            await this.invoicesService.lockAndRevalidateBatch(tx, quote),
+        )
+        if (rejections.length > 0) {
+            return createIneligibleError(rejections)
+        }
+        const hasCredit = await this.creditLinesService.reserve(tx, {
+            payerId: quote.payerId,
+            negotiationId: quote.id,
+            amount: quote.totalAmount,
+            actor,
+            occurredAt: confirmedAt,
+        })
+        if (!hasCredit) {
+            return new DomainError('INSUFFICIENT_CREDIT')
+        }
+
+        await tx.negotiation.update({
+            where: { id: quote.id, status: NegotiationStatus.QUOTED },
+            data: {
+                status: NegotiationStatus.CONFIRMED,
+                invoices: { updateMany: { where: {}, data: { reservedAt: confirmedAt } } },
+                events: {
+                    create: {
+                        type: NegotiationStatus.CONFIRMED,
+                        fromStatus: NegotiationStatus.QUOTED,
+                        toStatus: NegotiationStatus.CONFIRMED,
+                        actor,
+                        correlationId: getCorrelationId() ?? '',
+                        occurredAt: confirmedAt,
+                    },
+                },
+            },
+        })
+        return undefined
     }
 
     private async storeQuote(

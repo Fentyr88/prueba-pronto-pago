@@ -21,6 +21,10 @@ export const ERROR_CATALOG = {
         statusCode: HttpStatus.FORBIDDEN,
         message: 'Your role cannot use this route.',
     },
+    NEGOTIATION_NOT_FOUND: {
+        statusCode: HttpStatus.NOT_FOUND,
+        message: 'The negotiation does not exist.',
+    },
     CREDIT_LINE_NOT_FOUND: {
         statusCode: HttpStatus.NOT_FOUND,
         message: 'The credit line does not exist.',
@@ -32,6 +36,18 @@ export const ERROR_CATALOG = {
     CONFLICT: {
         statusCode: HttpStatus.CONFLICT,
         message: 'The request conflicts with existing data.',
+    },
+    INSUFFICIENT_CREDIT: {
+        statusCode: HttpStatus.CONFLICT,
+        message: 'The payer does not have enough available credit.',
+    },
+    QUOTE_EXPIRED: {
+        statusCode: HttpStatus.CONFLICT,
+        message: 'The quote has expired. Create a new one.',
+    },
+    NEGOTIATION_NOT_CONFIRMABLE: {
+        statusCode: HttpStatus.CONFLICT,
+        message: 'Only a quoted negotiation can be confirmed.',
     },
     REQUEST_IN_PROGRESS: {
         statusCode: HttpStatus.CONFLICT,
