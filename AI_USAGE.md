@@ -242,6 +242,70 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 4. Ingreso, roles y límite de solicitudes (2026-12-30)
+
+### JWT, permisos por rol y límites por minuto
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 4 de workflow.md. Antes de planear, lee backend-nestjs.md y sigue sus reglas.
+
+  - Ingreso con correo y contraseña, JWT y los roles SUPPLIER y OPERATOR. Usa los usuarios de la carga de datos.
+  - No adelantes facturas, cupo ni idempotencia. Prueba los permisos con rutas que existan solo en las pruebas.
+  - JWT_SECRET es obligatoria, de al menos 32 caracteres y sin valor por defecto.
+  - Validación del ingreso, con expresiones regulares ancladas:
+    - Correo: formato válido y máximo 254 caracteres.
+    - Contraseña: no vacía, máximo 128 caracteres y sin caracteres de control. No exijas composición: en el ingreso no corresponde.
+  - Límite de solicitudes, con variables por minuto:
+    - RATE_LIMIT_WRITES_PER_MINUTE (300) y RATE_LIMIT_READS_PER_MINUTE (600), por usuario.
+    - RATE_LIMIT_LOGIN_PER_MINUTE (10), por IP.
+    - TRUST_PROXY_HOPS (0): cuántos balanceadores hay delante.
+    - Salud no se limita.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - Un token ausente, vencido, alterado, firmado con otro secreto o con otro algoritmo responda 401 UNAUTHENTICATED.
+  - Un correo que no existe y una contraseña incorrecta den la misma respuesta.
+  - Un formato inválido responda 400 VALIDATION_FAILED con el detalle por campo, sin repetir el valor recibido.
+  - Un rol equivocado responda 403 FORBIDDEN.
+  - Una ruta nueva quede protegida aunque nadie lo indique.
+  - Superar un límite responda 429 TOO_MANY_REQUESTS con Retry-After, y el límite de un usuario no afecte a otro.
+  - Ninguna contraseña, token o secreto salga en logs, errores, documentación o Postman.
+  - business-rules.md, .env.example, README, OpenAPI y la colección de Postman queden al día.
+
+  Al final agrega la fase 4 en AI_USAGE.md, con el formato de la fase 3 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** que las rutas de negocio nazcan protegidas antes de crearlas (RN-19 y los tokens de ES-11). La IA partió de mis reglas de backend y de un plan que aprobé con dos ajustes.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Ingreso | `POST /api/auth/login`, con un JWT de 30 minutos. Un correo que no existe y una contraseña incorrecta responden igual |
+  | Permisos | Tres controles globales, en este orden: token, límite y rol. Una ruta sin rol declarado responde 403 |
+  | Límites | Por usuario en consultas y escrituras, y por IP en el ingreso. Se cuentan en la memoria de cada instancia |
+  | Configuración | `JWT_SECRET` obligatoria y cuatro variables con valor por defecto |
+  | Documentación | OpenAPI, y una carpeta de ingreso en Postman que no guarda contraseñas ni tokens |
+  | Pruebas | 9 unitarias y 40 e2e nuevas. En total, 76 y 79. La colección de Postman pasó con Newman, 16 de 16 comprobaciones |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Idempotencia tras un 413 o un 429 | Pedí que esas respuestas no se guarden con la clave | Así, tras un 429, el cliente reintenta con la misma clave |
+  | Contraseña en el ingreso | Pedí validar solo longitud y caracteres de control, sin exigir composición | En el ingreso no corresponde |
+  
+
+- **Cómo lo verifiqué:**
+  - Ejecuté manualmente las pruebas de la fase y revisé su resultado.
+  - Revisé el esquema de OpenAPI y ejecuté la colección de Postman, con casos de éxito y de error.
+  - Revisé el código del ingreso, los permisos y los límites, y sus pruebas.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -253,6 +317,7 @@ Registro cronológico de las interacciones relevantes.
 | 1 | El plan dejaba `TRUNCATE` permitido en las tablas de auditoría | Yo, al contrastar el plan con RN-20 | Un trigger lo rechaza, con su prueba |
 | 1 | El control de ESLint que configuró la IA detenía los commits con código: se ejecutaba desde la raíz y no encontraba la configuración de `backend/` | Yo, al hacer el primer commit de la fase | ESLint busca la configuración junto a cada archivo |
 | 2 | El plan no aclaraba de dónde tomaban su configuración las pruebas, ni qué variables exigían `db:setup` y `db:reset` | Yo, al revisar el plan | Las pruebas fijan la suya, y la carga de datos exige solo sus dos variables |
+| 4 | La regla de idempotencia que escribió la IA no decía qué hacer con las respuestas 413 y 429, y el plan tampoco | Yo, al revisar el plan | No se guardan con la clave, y se reintenta con la misma |
 
 
 ## Protección de información

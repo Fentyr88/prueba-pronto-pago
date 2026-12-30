@@ -34,13 +34,18 @@ Requisitos: Node.js 22.20.0, pnpm 12, PostgreSQL 17 en ejecución y [gitleaks](h
    | Variable | Contenido |
    |---|---|
    | `DATABASE_URL` | `postgresql://USUARIO:CONTRASEÑA@localhost:5432/early_payment?schema=public`. Los caracteres especiales de la contraseña se escriben codificados: `@` es `%40`, `#` es `%23` |
-   | `SEED_USER_PASSWORD` | Contraseña que tendrán los tres usuarios de prueba. La base guarda solo su hash |
+   | `SEED_USER_PASSWORD` | Contraseña que tendrán los tres usuarios de prueba, de 1 a 128 caracteres. La base guarda solo su hash |
    | `BUSINESS_CLOCK_START` | Hora en que arranca el reloj de negocio, con zona horaria: `2026-03-02T10:00:00-05:00` reproduce los ejemplos del enunciado. Con `real` usa la hora actual |
    | `CORS_ORIGIN` | Dirección del frontend: `http://localhost:4200` |
+   | `JWT_SECRET` | Secreto que firma los tokens, de al menos 32 caracteres. Este comando genera uno: `node -p "crypto.randomBytes(48).toString('base64url')"` |
    | `PORT` | Opcional. Puerto de la API; si está vacío, 3000 |
    | `DATABASE_CONNECTION_LIMIT` | Opcional. Conexiones de la API a la base; si está vacío, 10 |
    | `DATABASE_POOL_TIMEOUT_SECONDS` | Opcional. Segundos que se espera una conexión libre; si está vacío, 2 |
    | `DATABASE_CONNECT_TIMEOUT_SECONDS` | Opcional. Segundos que se espera al conectar con la base; si está vacío, 3 |
+   | `RATE_LIMIT_WRITES_PER_MINUTE` | Opcional. Escrituras por minuto de cada usuario; si está vacío, 300 |
+   | `RATE_LIMIT_READS_PER_MINUTE` | Opcional. Consultas por minuto de cada usuario; si está vacío, 600 |
+   | `RATE_LIMIT_LOGIN_PER_MINUTE` | Opcional. Intentos de ingreso por minuto desde una IP; si está vacío, 10 |
+   | `TRUST_PROXY_HOPS` | Opcional. Balanceadores que hay delante de la API; si está vacío, 0 |
 
    Para cargar los datos bastan las dos primeras. La API no arranca si falta una variable obligatoria o si alguna es inválida: el error dice cuál, sin mostrar su valor.
 
@@ -87,7 +92,19 @@ curl -i http://localhost:3000/api/health
 
 Responde `200` con `{"status":"ok"}`, o `503` con la cabecera `Retry-After` si la base de datos no está disponible.
 
+Para ingresar, use un usuario de prueba y la contraseña que puso en `SEED_USER_PASSWORD`:
+
+```bash
+curl -i http://localhost:3000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"proveedor1@demo.test","password":"SU_CONTRASEÑA"}'
+```
+
+Responde `200` con `accessToken`, que dura 30 minutos, y con el correo, el rol y el proveedor del usuario. Las demás rutas lo reciben en la cabecera `Authorization: Bearer TOKEN`.
+
 La colección [early-payment.postman_collection.json](docs/requests/early-payment.postman_collection.json) se importa en Postman. Su variable `baseUrl` apunta a `http://localhost:3000/api`.
+
+Antes de usar la carpeta de ingreso, cree en Postman la variable **global** `seedUserPassword` con la contraseña de los usuarios de prueba. Cada ingreso guarda su token en otra global: `supplier1Token`, `supplier2Token` u `operatorToken`. Las globales no se exportan con la colección. No guarde como ejemplo la respuesta de un ingreso correcto: el token quedaría en el archivo.
 
 ## Pruebas
 
@@ -121,10 +138,13 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 15 | Cupo visible | Un proveedor consulta el cupo solo de pagadores de sus facturas | Necesita verlo sin exponer otros |
 | 16 | Negociación activa | Lo es en `CONFIRMED`, `DISBURSING` o `DISBURSEMENT_FAILED`; en `QUOTED`, no | Simular no reserva nada. Una factura puede estar en varias cotizaciones, y gana la primera que se confirme |
 | 17 | Intentos de pago | Cuentan las solicitudes de pago, no las consultas. Si el operador reintenta, empieza otro ciclo de hasta 3 con la misma referencia | RN-16 no aclara si consultar cuenta como intento |
-| 18 | Rechazos guardados | Si confirmar falla por falta de cupo, repetir con la misma clave devuelve el mismo rechazo aunque luego se libere cupo. Para intentarlo de nuevo se usa una clave nueva | RN-18: misma clave y mismo contenido, misma respuesta |
+| 18 | Rechazos guardados | Si confirmar falla por falta de cupo, repetir con la misma clave devuelve el mismo rechazo aunque luego se libere cupo. Para intentarlo de nuevo se usa una clave nueva. Un 413 o un 429 no se guardan: se reintenta con la misma clave | RN-18: misma clave y mismo contenido, misma respuesta |
 | 19 | Momento del pago | Se envía cuando llega la fecha valor y solo en día hábil, también en los reintentos. Mientras espera sigue `CONFIRMED`, o `DISBURSING` si es un reintento. Consultar a tesorería se puede cualquier día. La fecha valor y el neto no cambian | El descuento se calcula desde la fecha valor: pagar antes daría días sin cobrar. RN-11 pide usar los valores de la cotización |
 | 20 | Usuarios de prueba | Su contraseña se define en `.env` y la semilla guarda solo el hash | Así no queda ninguna credencial en el repositorio |
 | 21 | Base de datos caída | La API arranca igual, y la ruta de salud responde `503` hasta que la base vuelva | Se recupera sola, y quien la vigila ve la causa |
+| 22 | Límite de solicitudes | Por minuto: 300 escrituras y 600 consultas por usuario, sumando todas las rutas, y 10 ingresos por IP, contando también los correctos | El enunciado no lo pide, pero sin límite se podrían probar contraseñas sin freno |
+| 23 | Cambio de rol | Se aplica al vencer el token, en 30 minutos como máximo | El rol viaja en el token, así no se consulta la base en cada solicitud |
+| 24 | Ruta sin rol declarado | Responde 403 a todos los usuarios | Si alguien olvida declararlo, la ruta queda cerrada, no abierta |
 
 ## Limitaciones
 
@@ -133,5 +153,7 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 - No hay hora de corte: el día cambia a medianoche de UTC-5. Un banco real suele cerrar los pagos antes.
 - Si un pago falla y sale días después, el proveedor recibe el neto cotizado, sin compensación por la demora. En una operación real lo definiría el contrato.
 - Si `BUSINESS_CLOCK_START` es una fecha, el reloj vuelve a ella al reiniciar el backend. Una cotización anterior al reinicio podría durar más de 15 minutos. Con `real` no ocurre.
+- El límite de solicitudes se cuenta en la memoria de cada instancia: con varias, el límite real se multiplica, y al reiniciar vuelve a cero. En AWS lo complementaría WAF.
+- No hay cierre de sesión en el backend: un token sirve hasta que vence.
 
 

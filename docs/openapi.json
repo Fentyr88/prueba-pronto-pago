@@ -1,6 +1,95 @@
 {
     "openapi": "3.0.0",
     "paths": {
+        "/api/auth/login": {
+            "post": {
+                "operationId": "AuthController_login",
+                "parameters": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LoginRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LoginResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "INVALID_CREDENTIALS",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "TOO_MANY_REQUESTS",
+                        "headers": {
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "integer"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "SERVICE_UNAVAILABLE",
+                        "headers": {
+                            "Retry-After": {
+                                "schema": {
+                                    "type": "integer"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {}
+                ],
+                "summary": "Exchange an email and a password for an access token",
+                "tags": [
+                    "auth"
+                ]
+            }
+        },
         "/api/health": {
             "get": {
                 "operationId": "HealthController_getHealth",
@@ -34,6 +123,9 @@
                         }
                     }
                 },
+                "security": [
+                    {}
+                ],
                 "summary": "Check that the API and its database answer",
                 "tags": [
                     "health"
@@ -50,19 +142,81 @@
     "tags": [],
     "servers": [],
     "components": {
+        "securitySchemes": {
+            "bearer": {
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+                "type": "http"
+            }
+        },
         "schemas": {
-            "HealthResponse": {
+            "LoginRequest": {
                 "type": "object",
                 "properties": {
-                    "status": {
+                    "email": {
                         "type": "string",
-                        "enum": [
-                            "ok"
-                        ]
+                        "format": "email",
+                        "maxLength": 254,
+                        "example": "proveedor1@demo.test"
+                    },
+                    "password": {
+                        "type": "string",
+                        "format": "password",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "writeOnly": true
                     }
                 },
                 "required": [
-                    "status"
+                    "email",
+                    "password"
+                ]
+            },
+            "LoginUser": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "example": "proveedor1@demo.test"
+                    },
+                    "role": {
+                        "type": "string",
+                        "enum": [
+                            "SUPPLIER",
+                            "OPERATOR"
+                        ]
+                    },
+                    "supplierId": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "S-001"
+                    }
+                },
+                "required": [
+                    "email",
+                    "role",
+                    "supplierId"
+                ]
+            },
+            "LoginResponse": {
+                "type": "object",
+                "properties": {
+                    "accessToken": {
+                        "type": "string",
+                        "description": "JWT for the Authorization header"
+                    },
+                    "expiresInSeconds": {
+                        "type": "number",
+                        "example": 1800
+                    },
+                    "user": {
+                        "$ref": "#/components/schemas/LoginUser"
+                    }
+                },
+                "required": [
+                    "accessToken",
+                    "expiresInSeconds",
+                    "user"
                 ]
             },
             "FieldErrorDetail": {
@@ -112,9 +266,13 @@
                         "type": "string",
                         "enum": [
                             "VALIDATION_FAILED",
+                            "UNAUTHENTICATED",
+                            "INVALID_CREDENTIALS",
+                            "FORBIDDEN",
                             "ROUTE_NOT_FOUND",
                             "CONFLICT",
                             "PAYLOAD_TOO_LARGE",
+                            "TOO_MANY_REQUESTS",
                             "INTERNAL_ERROR",
                             "SERVICE_UNAVAILABLE"
                         ]
@@ -155,7 +313,26 @@
                     "timestamp",
                     "path"
                 ]
+            },
+            "HealthResponse": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "ok"
+                        ]
+                    }
+                },
+                "required": [
+                    "status"
+                ]
             }
         }
-    }
+    },
+    "security": [
+        {
+            "bearer": []
+        }
+    ]
 }

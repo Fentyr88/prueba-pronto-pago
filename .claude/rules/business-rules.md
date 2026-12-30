@@ -163,7 +163,8 @@ Applies to quote, confirm, cancel, retry, and close. Key: a UUID in `Idempotency
 - Parallel duplicates wait for the insert. `lock_timeout` covers **only that statement** and is
   reset afterwards; when it fires, answer `REQUEST_IN_PROGRESS`.
 - Business rejections (`409`, `422`) are stored, so they are returned from the transaction, never
-  thrown. `400`, `401`, `403`, `404`, and `5xx` are not stored.
+  thrown. `400`, `401`, `403`, `404`, `413`, `429`, and `5xx` are not
+  stored, so after a `429` the client retries with the same key.
 - Records live 24 hours in real time, the minimum of RN-18; a periodic job deletes only expired ones. A second key for the
   same quote is still stopped by the state condition.
 
@@ -233,6 +234,12 @@ except login, which changes no business data.
 | `POST /negotiations/:id/retry` | OPERATOR | 202 | RF-09 |
 | `POST /negotiations/:id/close` | OPERATOR | 200 | RF-09 |
 
+- Login returns `{ accessToken, expiresInSeconds, user: { email, role, supplierId } }`. The token holds
+  the user, the role, and the supplier, so a role change applies when it expires, in 30 minutes.
+- Requests per minute, added across all routes: `RATE_LIMIT_READS_PER_MINUTE` (`GET`) and
+  `RATE_LIMIT_WRITES_PER_MINUTE` (the rest) per user, and `RATE_LIMIT_LOGIN_PER_MINUTE` per IP, which
+  counts every attempt. Health is not limited. An invalid token gets `401` and is not counted.
+- `TRUST_PROXY_HOPS` is the number of proxies in front. With `0`, `X-Forwarded-For` is ignored.
 - A supplier lists only its own negotiations; an operator lists all.
 - A supplier reads a credit line only for payers of its own invoices; otherwise `404`.
 - OpenAPI is generated to `docs/openapi.json`. No documentation route is served, because only
@@ -254,6 +261,7 @@ Shape: `{ statusCode, code, message, details[], correlationId, timestamp, path }
 | 409 | `INSUFFICIENT_CREDIT`, `QUOTE_EXPIRED`, `NEGOTIATION_NOT_CONFIRMABLE`, `NEGOTIATION_NOT_CANCELLABLE`, `NEGOTIATION_NOT_RETRYABLE`, `NEGOTIATION_NOT_CLOSABLE`, `PAYMENT_ALREADY_EXECUTED`, `REQUEST_IN_PROGRESS`, `CONFLICT` (duplicate not handled by a more specific code) |
 | 413 | `PAYLOAD_TOO_LARGE` |
 | 422 | `INVOICES_NOT_ELIGIBLE`, `IDEMPOTENCY_KEY_REUSED` |
+| 429 | `TOO_MANY_REQUESTS`, with `Retry-After` |
 | 500 | `INTERNAL_ERROR` |
 | 503 | `SERVICE_UNAVAILABLE`, `TREASURY_STATUS_UNKNOWN` |
 

@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 3.** Están implementados el modelo de datos, la semilla, la base de la API y el cálculo (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 4.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles y el cálculo (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -19,7 +19,7 @@ PostgreSQL 17 con Prisma. Las reglas críticas están en la base, para que se cu
 
 ### API (base implementada)
 
-Un monolito modular con NestJS. Por ahora solo publica la ruta de salud.
+Un monolito modular con NestJS. Por ahora publica las rutas de salud y de ingreso.
 
 | Pieza | Qué garantiza |
 |---|---|
@@ -27,6 +27,10 @@ Un monolito modular con NestJS. Por ahora solo publica la ruta de salud.
 | Reloj de negocio | Una sola fuente de la hora de negocio: arranca en la fecha configurada y avanza, o usa la hora real |
 | Correlación | Acepta `x-correlation-id` si es válido o genera uno. Sale en la respuesta, en los errores y en los logs JSON |
 | Filtro de errores | Es el único que convierte errores en respuestas HTTP. La causa queda en los logs, nunca en la respuesta |
+| Ingreso | Contraseñas con `scrypt`, comparadas en tiempo constante. Un correo que no existe y una contraseña incorrecta responden igual, y en ambos casos se calcula un hash para que el tiempo tampoco lo revele |
+| Token | JWT HS256 de 30 minutos, con algoritmo, emisor y audiencia fijos. Lleva usuario, rol y proveedor |
+| Controles de acceso | Tres, globales y en este orden: token, límite de solicitudes y rol. Una ruta nueva nace cerrada |
+| Límite de solicitudes | Por usuario en consultas y escrituras, y por IP en el ingreso. Se cuenta en la memoria de cada instancia |
 | Límites de tiempo | Conectar con la base, esperar una conexión libre y la ruta de salud tienen un tiempo máximo |
 
 ### Cálculo (implementado)
@@ -69,6 +73,7 @@ Responden a la sección 7 del enunciado.
 ## 3. Seguridad, errores y trazabilidad
 
 - **Seguridad:** JWT de corta duración, roles en el backend y propiedad dentro de cada consulta. Un recurso ajeno responde igual que uno inexistente.
+- **Detección:** cada 401, 403 y 429 deja un aviso en los logs con su código y su correlación, sin correo ni token.
 - **Errores:** un solo formato con código, mensaje, detalle por campo o factura y correlación.
 - **Trazabilidad:** el identificador de correlación une la solicitud, los logs, el mensaje y la auditoría. Las tablas de auditoría rechazan cambios y borrados.
 

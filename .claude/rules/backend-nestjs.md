@@ -92,8 +92,9 @@ configuration. `instances × limit + 10 < max_connections`.
   filter, helmet, CORS with an explicit origin, JSON body limit, shutdown hooks.
 - `forbidNonWhitelisted` matters here: a client that sends amounts or states gets `400`.
 - Every input goes through a DTO with `class-validator` and an anchored pattern.
-- **Guards:** `JwtAuthGuard` and `RolesGuard` are global. Only `@Public()` opts out, and only health
-  and login use it.
+- **Guards:** `JwtAuthGuard`, `RateLimitGuard`, and `RolesGuard` are global and run in that order. Only
+  `@Public()` opts out of the token, and only health and login use it. Every other route declares
+  `@Roles()`; without it, the answer is `403`.
 - **JWT:** HS256 with the algorithm pinned, issuer, audience, 30 minutes, secret of at least 32
   characters from configuration. Passwords are hashed with `scrypt` and compared in constant time.
 - Unknown user and wrong password answer the same. Rate-limit login.
@@ -106,6 +107,7 @@ configuration. `instances × limit + 10 < max_connections`.
 | `DomainError` | Status and code of the catalog |
 | Validation, malformed JSON | `400 VALIDATION_FAILED` |
 | Body over the size limit | `413 PAYLOAD_TOO_LARGE` |
+| Request limit exceeded | `429 TOO_MANY_REQUESTS` with `Retry-After` |
 | `P2002` not handled | `409`, without the constraint name |
 | Database down, pool or transaction timeout | `503 SERVICE_UNAVAILABLE` with `Retry-After` |
 | Anything else | `500 INTERNAL_ERROR` |
@@ -121,6 +123,7 @@ configuration. `instances × limit + 10 < max_connections`.
   **without real values** and is updated in the same commit as the variable.
 - JSON logs with the Nest logger. Each business line has `correlationId`, ids, outcome, and
   duration. Never log passwords, tokens, or connection strings.
+  Each `401`, `403`, and `429` leaves one warning with its code and nothing about the user.
 - The correlation id comes from `x-correlation-id` when valid, or is generated. It is returned in
   the response, stored in audit rows and in the outbox message, and reused by the worker.
 - Workers poll in short batches, survive a failure of one message, and stop cleanly on shutdown.
