@@ -1,5 +1,6 @@
 packages:
     - backend
+    - frontend
 
 engineStrict: true
 savePrefix: ''
@@ -10,4 +11,6 @@ allowBuilds:
     '@prisma/engines': true
     '@scarf/scarf': false
     esbuild: true
+    lmdb: false
+    msgpackr-extract: false
     prisma: true

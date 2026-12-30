@@ -1,0 +1,55 @@
+<div
+    role="region"
+    aria-label="Lista de facturas"
+    tabindex="0"
+    class="overflow-x-auto rounded-lg border border-line bg-surface"
+>
+    <table class="w-full text-left text-sm md:text-base">
+        <thead>
+            <tr class="border-b border-line">
+                <th scope="col"><span class="sr-only">Seleccionar</span></th>
+                <th scope="col" class="py-3 pr-2">Factura</th>
+                <th scope="col" class="p-2 text-right">Valor</th>
+                <th scope="col" class="p-2">Vence</th>
+            </tr>
+        </thead>
+        <tbody>
+            @for (invoice of invoices(); track invoice.id) {
+                <tr class="border-b border-line last:border-0">
+                    <td>
+                        <label class="flex size-11 items-center justify-center">
+                            <span class="sr-only">{{ invoice.id }}</span>
+                            <input
+                                type="checkbox"
+                                class="size-5 accent-primary"
+                                [checked]="selectedIds().has(invoice.id)"
+                                [disabled]="!invoice.isEligible"
+                                [attr.aria-describedby]="'status-' + invoice.id"
+                                (change)="toggled.emit(invoice.id)"
+                            />
+                        </label>
+                    </td>
+                    <th scope="row" class="py-2 pr-2">
+                        {{ invoice.id }}
+                        <span
+                            class="block text-xs font-normal text-muted md:text-sm"
+                            [id]="'status-' + invoice.id"
+                        >
+                            {{
+                                invoice.ineligibilityReason
+                                    ? messages[invoice.ineligibilityReason]
+                                    : 'Disponible'
+                            }}
+                        </span>
+                    </th>
+                    <td class="p-2 text-right whitespace-nowrap">
+                        {{ invoice.amount | currency: 'USD' : 'code' }}
+                    </td>
+                    <td class="p-2 whitespace-nowrap">
+                        {{ invoice.dueDate | date: 'dd/MM/yyyy' }}
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

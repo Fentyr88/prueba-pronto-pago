@@ -1,0 +1,55 @@
+<section class="mx-auto max-w-sm rounded-lg border border-line bg-surface p-6">
+    <h1 class="mb-4 text-2xl font-bold">Ingreso a Pronto pago</h1>
+
+    @if (session.endReason() === 'expired') {
+    <p role="status" class="mb-4 rounded-md bg-notice-soft p-3">
+        Tu sesión venció. Ingresa de nuevo.
+    </p>
+    }
+
+    <form class="flex flex-col gap-4" novalidate [formGroup]="form" (ngSubmit)="submit()">
+        <div>
+            <label for="email" class="font-semibold">Correo</label>
+            <input
+                id="email"
+                type="email"
+                autocomplete="username"
+                required
+                class="mt-1 block min-h-11 w-full rounded-md border border-control px-3"
+                formControlName="email"
+                aria-describedby="email-error"
+                [attr.aria-invalid]="getFieldError('email') !== null"
+            />
+            <p id="email-error" class="text-sm text-danger">{{ getFieldError('email') }}</p>
+        </div>
+
+        <div>
+            <label for="password" class="font-semibold">Contraseña</label>
+            <input
+                id="password"
+                type="password"
+                autocomplete="current-password"
+                required
+                class="mt-1 block min-h-11 w-full rounded-md border border-control px-3"
+                formControlName="password"
+                aria-describedby="password-error"
+                [attr.aria-invalid]="getFieldError('password') !== null"
+            />
+            <p id="password-error" class="text-sm text-danger">{{ getFieldError('password') }}</p>
+        </div>
+
+        @let current = state(); @if (current.status === 'error') {
+        <p role="alert" class="rounded-md bg-danger-soft p-3 text-danger">
+            {{ getErrorMessage(current.error) }}
+        </p>
+        }
+
+        <button
+            type="submit"
+            class="button-primary"
+            [attr.aria-disabled]="current.status === 'loading'"
+        >
+            {{ current.status === 'loading' ? 'Ingresando…' : 'Ingresar' }}
+        </button>
+    </form>
+</section>
