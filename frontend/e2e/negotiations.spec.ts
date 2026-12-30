@@ -362,7 +362,9 @@ test('every step works with the keyboard and meets WCAG 2.2 AA at 320 px', async
     expect(server.keys).toHaveLength(0)
 
     await page.keyboard.press('Enter')
+    await expect(dialog.getByRole('button', { name: 'Volver' })).toBeFocused()
     await page.keyboard.press('Tab')
+    await expect(dialog.getByRole('button', { name: 'Cerrar negociación' })).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(announcement(page)).toHaveText('Resultado desconocido.')
     await expect(page.getByRole('heading', { name: 'Negociación', exact: true })).toBeFocused()
