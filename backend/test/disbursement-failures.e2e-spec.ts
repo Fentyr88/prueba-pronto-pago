@@ -3,7 +3,9 @@ import { NestExpressApplication } from '@nestjs/platform-express'
 import { PrismaClient } from '@prisma/client'
 import { seedDatabase } from '../prisma/seed-database'
 import { ClockService } from '../src/common/clock/clock.service'
+import { StuckNegotiationDetector } from '../src/disbursements/stuck-negotiation-detector'
 import { TreasuryTransientError } from '../src/treasury/treasury-errors'
+import { captureOutput } from './setup/captured-output'
 import {
     configure,
     deliverMessages,
@@ -26,6 +28,7 @@ const STARTED = ['QUOTED', 'CONFIRMED', 'DISBURSING']
 const RETRIED = ['PAYMENT_TRANSIENT_ERROR', 'LOOKUP_NOT_PAID']
 
 const FRIDAY_NET = '12302.17'
+const MILLISECONDS_PER_MINUTE = 60_000
 
 const FAILED_WITHOUT_PAYMENT = {
     status: 'DISBURSEMENT_FAILED',
@@ -346,4 +349,83 @@ describe('disbursement failures', () => {
             })
         },
     )
+
+    describe('stuck negotiations', () => {
+        const interruptPayment = async (): Promise<void> => {
+            stopProcessBeforeSaving(app, 'recordPayment')
+            await deliverMessages(app)
+        }
+
+        const interruptOverduePayment = async (): Promise<void> => {
+            await interruptPayment()
+            await endRetryWait(prisma)
+        }
+
+        const rejectPayment = async (): Promise<void> => {
+            configure(app, { TREASURY_MODE: 'PERMANENT_REJECTION' })
+            await deliverMessages(app)
+        }
+
+        const waitForRetry = async (): Promise<void> => {
+            await interruptPayment()
+            const availableAt = new Date(Date.now() + 30 * MILLISECONDS_PER_MINUTE)
+            await prisma.outboxMessage.updateMany({ data: { availableAt } })
+        }
+
+        const waitForBusinessDay = async (): Promise<void> => {
+            await interruptPayment()
+            await prisma.outboxMessage.updateMany({ data: { payOn: new Date('2026-03-03') } })
+        }
+
+        const detectAfter = async (minutes: number): Promise<object[]> => {
+            const detectedAt = Date.now() + minutes * MILLISECONDS_PER_MINUTE
+            const writtenLines = captureOutput()
+            jest.spyOn(Date, 'now').mockReturnValue(detectedAt)
+            await app.get(StuckNegotiationDetector).warnAboutStuckNegotiations()
+            jest.restoreAllMocks()
+            return writtenLines
+                .filter(line => line.includes('negotiation_stuck'))
+                .map(line => JSON.parse(line) as object)
+        }
+
+        it('warn_whenDisbursingHasNoNewEvents_namesItWithItsLastEventAndChangesNothing', async () => {
+            const id = await confirmBatch()
+            await interruptPayment()
+            const stateBefore = await readStoredState(prisma, id)
+
+            const warnings = await detectAfter(6)
+
+            const { recordedAt, correlationId } = await prisma.negotiationEvent.findFirstOrThrow({
+                where: { negotiationId: id },
+                orderBy: { id: 'desc' },
+            })
+            expect(warnings).toEqual([
+                expect.objectContaining({
+                    level: 'warn',
+                    correlationId,
+                    message: {
+                        event: 'negotiation_stuck',
+                        negotiationId: id,
+                        lastEventAt: recordedAt.toISOString(),
+                    },
+                }),
+            ])
+            expect(await readStoredState(prisma, id)).toEqual(stateBefore)
+        })
+
+        it.each([
+            ['disbursingWithinTheLimit', 4, interruptOverduePayment],
+            ['waitingForItsRetry', 6, waitForRetry],
+            ['waitingForTheNextBusinessDay', 6, waitForBusinessDay],
+            ['confirmed', 6, () => Promise.resolve()],
+            ['failed', 6, rejectPayment],
+        ])('warn_whenNegotiationIs_%s_staysSilent', async (_case, minutes, prepare) => {
+            await confirmBatch()
+            await prepare()
+
+            const warnings = await detectAfter(minutes)
+
+            expect(warnings).toEqual([])
+        })
+    })
 })

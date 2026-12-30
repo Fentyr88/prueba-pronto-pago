@@ -6,6 +6,7 @@ import { DisbursementPoller } from './disbursement-poller'
 import { DisbursementResultsService } from './disbursement-results.service'
 import { DisbursementsService } from './disbursements.service'
 import { OutboxService } from './outbox.service'
+import { StuckNegotiationDetector } from './stuck-negotiation-detector'
 
 @Module({
     imports: [InvoicesModule, NegotiationsModule, TreasuryModule],
@@ -14,6 +15,7 @@ import { OutboxService } from './outbox.service'
         DisbursementsService,
         DisbursementResultsService,
         OutboxService,
+        StuckNegotiationDetector,
     ],
 })
 export class DisbursementsModule {}

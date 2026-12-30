@@ -37,6 +37,7 @@ describe('validateEnvironment', () => {
             TREASURY_MODE: 'OK',
             TREASURY_TRANSIENT_FAILURES: 2,
             TREASURY_TIMEOUT_SECONDS: 5,
+            STUCK_NEGOTIATION_MINUTES: 5,
         })
     })
 
@@ -70,6 +71,7 @@ describe('validateEnvironment', () => {
         ['TREASURY_MODE', 'ALWAYS_FAILS'],
         ['TREASURY_TRANSIENT_FAILURES', '-1'],
         ['TREASURY_TIMEOUT_SECONDS', '11'],
+        ['STUCK_NEGOTIATION_MINUTES', '1441'],
         ['PORT', '70000'],
         ['PORT', '30a0'],
         ['DATABASE_CONNECTION_LIMIT', '-7'],
