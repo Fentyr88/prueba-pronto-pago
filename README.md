@@ -46,6 +46,7 @@ Requisitos: Node.js 22.20.0, pnpm 12, PostgreSQL 17 en ejecución y [gitleaks](h
    | `RATE_LIMIT_READS_PER_MINUTE` | Opcional. Consultas por minuto de cada usuario; si está vacío, 600 |
    | `RATE_LIMIT_LOGIN_PER_MINUTE` | Opcional. Intentos de ingreso por minuto desde una IP; si está vacío, 10 |
    | `TRUST_PROXY_HOPS` | Opcional. Balanceadores que hay delante de la API; si está vacío, 0 |
+   | `DISBURSEMENT_DELAY_SECONDS` | Opcional. Segundos entre confirmar y pagar, durante los que se puede cancelar, de 0 a 3600; si está vacío, 15 |
 
    Para cargar los datos bastan las dos primeras. La API no arranca si falta una variable obligatoria o si alguna es inválida: el error dice cuál, sin mostrar su valor.
 
@@ -71,6 +72,8 @@ Requisitos: Node.js 22.20.0, pnpm 12, PostgreSQL 17 en ejecución y [gitleaks](h
 |---|---|
 | `pnpm db:setup` | Crea la base si no existe, aplica las migraciones y carga el Anexo A. Repetirlo no duplica ni cambia datos |
 | `pnpm db:reset` | **Borra todo el esquema `public` de la base**, lo crea otra vez y carga el Anexo A |
+| `pnpm outbox:redeliver ID` | Entrega otra vez el mensaje de pago de una negociación, para comprobar que no se paga dos veces |
+| `pnpm payments:list` | Muestra los pagos ejecutados por negociación. Termina con error si alguna tiene más de uno, o si un pago no corresponde a ninguna |
 | `pnpm openapi:generate` | Escribe la documentación de la API en `docs/openapi.json`. No necesita base de datos ni `.env` |
 
 El frontend se agrega en una fase posterior.
@@ -133,7 +136,9 @@ curl -X POST http://localhost:3000/api/negotiations/ID/confirm \
 
 Responde `202` con el estado `CONFIRMED`: el cupo y las facturas quedan reservados. Si se pierde la respuesta, repita con la misma clave.
 
-Antes del pago, el proveedor puede cancelarla. El cupo y las facturas quedan libres para otra cotización:
+El pago sale solo, unos 15 segundos después: la negociación pasa a `DISBURSED` y el detalle muestra el identificador del pago en `treasuryPaymentId`.
+
+Antes de que empiece el pago, el proveedor puede cancelarla. El cupo y las facturas quedan libres para otra cotización:
 
 ```bash
 curl -X POST http://localhost:3000/api/negotiations/ID/cancel \
@@ -152,9 +157,11 @@ La colección [early-payment.postman_collection.json](docs/requests/early-paymen
 
 Antes de usar la carpeta de ingreso, cree en Postman la variable **global** `seedUserPassword` con la contraseña de los usuarios de prueba. Cada ingreso guarda su token en otra global: `supplier1Token`, `supplier2Token` u `operatorToken`. Las globales no se exportan con la colección. No guarde como ejemplo la respuesta de un ingreso correcto: el token quedaría en el archivo.
 
-Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay una por escenario: de `ES-02` a `ES-05`, `ES-11` y `ES-12`, por ahora. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
+Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay una por escenario: de `ES-01` a `ES-05`, `ES-09`, `ES-11` y `ES-12`, por ahora. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
 
-- `ES-03` y `ES-05` reservan facturas y cupo. Para repetirlas, ejecute antes `pnpm db:reset`. Si ejecuta `ES-05` sola después de reiniciar los datos, el disponible queda en 20000.00.
+- `ES-01` espera hasta que el pago termina, unos 20 segundos.
+- `ES-09` usa la negociación pagada en `ES-01`. Entre sus dos solicitudes, ejecute `pnpm outbox:redeliver` con el identificador que muestra la primera, y al final `pnpm payments:list`.
+- `ES-01`, `ES-03` y `ES-05` usan facturas y cupo. Para repetirlas, ejecute antes `pnpm db:reset`. Si ejecuta `ES-05` sola después de reiniciar los datos, el disponible queda en 20000.00.
 - `ES-11` incluye el token alterado. El vencido se comprueba en las pruebas e2e, porque la colección no guarda tokens.
 - `ES-12` necesita que pase el tiempo: ejecute su primera solicitud, reinicie la API con `BUSINESS_CLOCK_START` en `2026-03-02T12:00:00-05:00` y ejecute la segunda. Al terminar, vuelva a la hora original.
 
@@ -184,7 +191,7 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 9 | Ingreso | No exige JWT ni `Idempotency-Key` | Es la ruta que entrega el token y no cambia datos de negocio |
 | 10 | Documentación de la API | Archivo `docs/openapi.json`, sin ruta publicada | Solo la ruta de salud y el ingreso no exigen JWT |
 | 11 | Alcance de la clave | Única por usuario, en todas las operaciones | Usarla en otra operación es "otro contenido" |
-| 12 | Espera antes de pagar | Configurable, después de confirmar | Sin ella, casi nunca se podría cancelar |
+| 12 | Espera antes de pagar | Configurable, después de confirmar. Se cuenta en hora real, igual que la reserva de un intento | Sin ella, casi nunca se podría cancelar. El reloj de negocio vuelve a su hora inicial al reiniciar la API |
 | 13 | Cierre del operador | Se consulta a tesorería; si pagó o no responde, no se cierra | Evita liberar el cupo de una negociación pagada |
 | 14 | INV-007 | Está `NEGOTIATED` aunque el utilizado es 0,00 | Se respetan los datos del Anexo A |
 | 15 | Cupo visible | Un proveedor consulta el cupo solo de pagadores de sus facturas | Necesita verlo sin exponer otros |
@@ -208,6 +215,8 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 33 | Cotización vencida que aún se ve `QUOTED` | Una tarea las pasa a `EXPIRED` cada minuto. Mientras tanto, el detalle la muestra con 0 segundos restantes | Consultar no cambia datos, y confirmarla ya se rechaza |
 | 34 | Quién hizo cada cambio | La línea de tiempo muestra el identificador del usuario, o `SYSTEM` si fue una tarea, y no el correo | Un proveedor no necesita conocer el correo de un operador |
 | 35 | Lista de negociaciones | De la más reciente a la más antigua, sin facturas ni línea de tiempo: están en el detalle. 20 por página, máximo 50 | Lo más reciente es lo que el proveedor suele buscar |
+| 36 | API apagada durante un pago | Al volver, espera hasta 30 segundos, consulta a tesorería y paga solo si no hay pago. Si ese día no es hábil, lo hace el siguiente día hábil | No se sabe si el pago alcanzó a salir |
+| 37 | Mensaje de pago repetido | Si el pago está en curso o terminado, no hace nada | La entrega es al menos una vez: puede haber repetidos |
 
 ## Limitaciones
 

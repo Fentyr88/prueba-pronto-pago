@@ -1408,6 +1408,11 @@
                             "$ref": "#/components/schemas/QuotedInvoice"
                         }
                     },
+                    "treasuryPaymentId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                    },
                     "events": {
                         "type": "array",
                         "items": {
@@ -1428,6 +1433,7 @@
                     "totalNet",
                     "remainingSeconds",
                     "invoices",
+                    "treasuryPaymentId",
                     "events"
                 ]
             }

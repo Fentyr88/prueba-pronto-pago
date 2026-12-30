@@ -583,6 +583,70 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 10. Tesorería y pago (2026-12-30)
+
+### Pagar una sola vez, aunque el mensaje se repita o la API se apague
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 10 de workflow.md. Antes de planear, lee backend-nestjs.md, business-rules.md, secciones 5, 6, 8 y 9, y la sección 4.3 del enunciado, y sigue sus reglas.
+
+  - La tesorería simulada en modo OK: paga con una referencia, consulta por esa referencia y registra los pagos ejecutados.
+  - El mensaje de pago, que se guarda en la misma transacción de la confirmación.
+  - El proceso que toma los mensajes y paga, con entrega al menos una vez.
+  - Los comandos pnpm outbox:redeliver y pnpm payments:list.
+  - No adelantes los otros modos de tesorería, los reintentos, el resultado desconocido ni las rutas del operador: son de las fases 11 y 12.
+  - Muéstrame un plan corto y espera mi aprobación. Explica en él qué pasa si la API se apaga en cada paso del pago.
+
+  Termina cuando:
+  - ES-01: INV-001 e INV-002 terminen en DISBURSED, con 12500.50 utilizado, 0.00 reservado, las facturas en NEGOTIATED y un solo pago por el neto, 12288.00.
+  - ES-09: el mismo mensaje entregado dos veces, seguidas y a la vez, haga un solo pago y no agregue eventos.
+  - Nunca se llame a tesorería dentro de una transacción, y el intento quede guardado antes de la llamada.
+  - Si ya hay un intento, nunca se pague sin consultar antes a tesorería.
+  - La referencia de pago sea única por negociación, no por intento. Repetirla en tesorería devuelva el pago original.
+  - Cancelar y pagar a la vez: solo una ocurre. Cancelar una DISBURSED responda NEGOTIATION_NOT_CANCELLABLE (ES-10).
+  - Una negociación confirmada el sábado 2026-03-07 siga en CONFIRMED y se pague el martes 2026-03-10.
+  - La espera entre confirmar y pagar sea configurable, para que se pueda cancelar.
+  - La correlación de la confirmación llegue a los eventos y logs del pago.
+  - payments:list muestre un pago por negociación y falle si hay más de uno.
+  - Cada prueba de concurrencia falle si se quita la protección que comprueba.
+  - .env.example, README, OpenAPI y la colección de Postman queden al día, con ES-01 y ES-09.
+
+  Al final agrega la fase 10 en AI_USAGE.md, con el formato de la fase 9 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** que cada negociación confirmada se pague una vez, con mensajes repetidos, cancelaciones simultáneas o una caída a mitad del pago (RF-10, ES-01 y ES-09). Pedí que el plan explicara qué pasa si la API se apaga en cada paso. La IA partió de la confirmación y la cancelación de las fases anteriores, y de un plan que aprobé con dos ajustes.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Tesorería | Un simulador que paga con una referencia, la consulta y registra los pagos |
+  | Mensaje y proceso | El mensaje se guarda al confirmar. Un proceso lo toma, guarda el intento, paga y guarda el resultado |
+  | Comandos | `pnpm outbox:redeliver` y `pnpm payments:list` |
+  | Diferencia con el plan | Dos archivos más: el manejo de mensajes quedó en su propio servicio, así el que llama a tesorería no abre transacciones, y los comandos comparten una función |
+  | Documentación | `.env.example`, OpenAPI, README y las carpetas de Postman de ES-01 y ES-09 |
+  | Pruebas | 13 e2e nuevas; dos se repiten para dos casos. En total, 91 unitarias y 146 e2e. La colección de Postman pasó con Newman, 94 de 94 comprobaciones |
+  | Errores puestos a propósito | Fallaron sus pruebas al quitar la revisión del intento abierto, la consulta previa, la revisión del estado al guardar, el bloqueo de la negociación y la espera de la fecha valor |
+  | Mensajes repetidos sin pausa | 90 negociaciones y 7925 repeticiones: 90 pagos y ninguna transacción interrumpida |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Orden de bloqueo | Pedí bloquear siempre primero el mensaje y después la negociación | Con órdenes contrarios, un mensaje repetido podría dejar dos transacciones esperándose entre sí |
+  | Hora de la espera y de la reserva | Pedí usar hora real, y el reloj de negocio solo para la fecha valor y el día hábil | El reloj de negocio vuelve a su hora inicial al reiniciar la API |
+  | Pruebas de concurrencia | Pedí que cada una fallara al quitar la protección que comprueba | En las fases 8 y 9 hubo pruebas que pasaban aunque se quitara el bloqueo |
+
+- **Cómo lo verifiqué:**
+  - Ejecuté manualmente las pruebas de la fase y revisé su resultado.
+  - Ejecuté la colección de Postman, con ES-01 y ES-09, y revisé las respuestas.
+  - Revisé el código del proceso de pago y de la tesorería simulada, y sus pruebas.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -599,6 +663,9 @@ Registro cronológico de las interacciones relevantes.
 | 8 | El plan no aclaraba que las reservas de las facturas se leen después de bloquearlas, en otra consulta | Yo, al revisar el plan | Consulta aparte, con una prueba que falla si se leen antes |
 | 8 | Su primera prueba de dos cotizaciones con una factura en común pasaba aunque se quitara el bloqueo: dependía del azar | La IA, al quitar el bloqueo a propósito | La prueba detiene la primera confirmación hasta que la segunda está esperando |
 | 9 | Repitió el error de la fase 8: su primera prueba de dos cancelaciones a la vez pasaba aunque se quitara el bloqueo | La IA, al quitar el bloqueo a propósito | La prueba detiene la primera cancelación hasta que la segunda está esperando |
+| 10 | El plan no fijaba el orden entre el mensaje y la negociación. Con órdenes contrarios, un mensaje repetido podría dejar dos transacciones esperándose entre sí | La IA, en una segunda conversación donde revisé el plan antes de aprobarlo | Primero el mensaje y después la negociación, en todas las transacciones |
+| 10 | El plan no aclaraba qué reloj usaban la espera y la reserva del intento. El de negocio vuelve a su hora inicial al reiniciar la API | La IA, en una segunda conversación donde revisé el plan antes de aprobarlo | Usan hora real |
+| 10 | Su primera comprobación con muchos mensajes repetidos salió sin errores, pero no había hecho ningún pago: la API rechazaba sus facturas de prueba | La IA, al ver 0 pagos en el resultado | La repitió con facturas válidas: 90 pagos |
 
 
 ## Protección de información

@@ -110,10 +110,12 @@ credit movement and its audit row.
 | `DISBURSEMENT_FAILED → CLOSED` | reserved − amount | released |
 
 - `amount` is the sum of invoice values, not the net.
-- **Lock order in every transaction:** idempotency record → negotiation → invoices by ascending id
-  → credit line. Rows are locked with `FOR NO KEY UPDATE`, which does not block the foreign keys of a
+- **Lock order in every transaction:** idempotency record → outbox message → negotiation →
+  invoices by ascending id → credit line. Confirming inserts its message last: nobody can wait for it,
+  because it is not visible until the commit. Rows are locked with `FOR NO KEY UPDATE`, which does not block the foreign keys of a
   new quote, and their data is read in a **separate, later** query.
-- `DISBURSEMENT_DELAY_SECONDS` separates confirming from paying, so cancelling is possible.
+- `DISBURSEMENT_DELAY_SECONDS` separates confirming from paying, so cancelling is possible. The delay
+  and the leases use real time; only the value date and the business day use the business clock.
 - Payment never starts before the value date: the worker claims a message only when the stored value
   date is today or earlier in business time. Until then the negotiation stays `CONFIRMED`.
 - Every payment request, retries included, is sent only on a business day; otherwise it waits for the
@@ -199,6 +201,9 @@ Applies to quote, confirm, cancel, retry, and close. Key: a UUID in `Idempotency
 | Timeout | Record the unknown result, wait, look up, then decide |
 | Attempts used up | One last lookup; not executed or still unknown is `DISBURSEMENT_FAILED` |
 
+- A delivery that finds an open attempt with an expired lease takes over that same attempt, so a
+  restart does not use one of the 3 attempts.
+- A message that finds an open attempt with a valid lease stays pending until that lease expires.
 - A message for a negotiation that is not `CONFIRMED` or `DISBURSING`, or that has an open attempt
   with a valid lease, changes nothing.
 - An operator retry opens a new cycle with the same reference, and starts with a lookup.
