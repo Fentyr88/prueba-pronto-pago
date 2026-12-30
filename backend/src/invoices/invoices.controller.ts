@@ -11,8 +11,8 @@ import type { SupplierUser } from '../auth/authenticated-user'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { Roles } from '../auth/roles.decorator'
 import { ErrorResponse } from '../common/errors/error-response.dto'
+import { PageQuery } from '../common/http/page-query.dto'
 import { InvoicePage } from './dto/invoice-page.dto'
-import { ListInvoicesQuery } from './dto/list-invoices-query.dto'
 import { InvoicesService } from './invoices.service'
 
 @ApiTags('invoices')
@@ -29,7 +29,7 @@ export class InvoicesController {
     @ApiForbiddenResponse({ type: ErrorResponse, description: 'FORBIDDEN' })
     listInvoices(
         @CurrentUser() { supplierId }: SupplierUser,
-        @Query() query: ListInvoicesQuery,
+        @Query() query: PageQuery,
     ): Promise<InvoicePage> {
         return this.invoicesService.listInvoices(supplierId, query)
     }

@@ -49,6 +49,10 @@ export const ERROR_CATALOG = {
         statusCode: HttpStatus.CONFLICT,
         message: 'Only a quoted negotiation can be confirmed.',
     },
+    NEGOTIATION_NOT_CANCELLABLE: {
+        statusCode: HttpStatus.CONFLICT,
+        message: 'Only a confirmed negotiation can be cancelled.',
+    },
     REQUEST_IN_PROGRESS: {
         statusCode: HttpStatus.CONFLICT,
         message: 'An identical request is still in progress.',

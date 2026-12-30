@@ -6,7 +6,7 @@ const MAX_PAGE = 100_000
 const MAX_PAGE_SIZE = 50
 const DEFAULT_PAGE_SIZE = 20
 
-export class ListInvoicesQuery {
+export class PageQuery {
     @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: MAX_PAGE })
     @Type(() => Number)
     @IsInt()

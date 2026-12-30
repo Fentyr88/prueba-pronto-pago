@@ -2,6 +2,8 @@ import { Injectable, OnModuleDestroy } from '@nestjs/common'
 import { PrismaClient } from '@prisma/client'
 import { EnvironmentVariables } from '../config/environment-variables'
 
+export const TRANSACTION_LIMITS = { maxWait: 2_000, timeout: 5_000 }
+
 const createBoundedDatabaseUrl = (environment: EnvironmentVariables): string => {
     const url = new URL(environment.DATABASE_URL)
     url.searchParams.set('connection_limit', String(environment.DATABASE_CONNECTION_LIMIT))

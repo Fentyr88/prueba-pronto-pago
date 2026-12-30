@@ -6,12 +6,17 @@ import { DomainError } from '../common/errors/domain-error'
 import { PrismaService } from '../prisma/prisma.service'
 import { CreditLineResponse } from './dto/credit-line-response.dto'
 
-export interface CreditReservation {
+export interface CreditChange {
     payerId: string
     negotiationId: string
     amount: Prisma.Decimal
     actor: string
     occurredAt: Date
+}
+
+interface BalancesAfter {
+    reservedAfter: Prisma.Decimal
+    usedAfter: Prisma.Decimal
 }
 
 @Injectable()
@@ -41,11 +46,9 @@ export class CreditLinesService {
         }
     }
 
-    async reserve(tx: Prisma.TransactionClient, reservation: CreditReservation): Promise<boolean> {
-        const { payerId, amount } = reservation
-        const [balances] = await tx.$queryRaw<
-            { reservedAfter: Prisma.Decimal; usedAfter: Prisma.Decimal }[]
-        >`
+    async reserve(tx: Prisma.TransactionClient, change: CreditChange): Promise<boolean> {
+        const { payerId, amount } = change
+        const [balances] = await tx.$queryRaw<BalancesAfter[]>`
             UPDATE credit_line SET reserved_amount = reserved_amount + ${amount}
             WHERE payer_id = ${payerId}
                 AND limit_amount - reserved_amount - used_amount >= ${amount}
@@ -54,14 +57,29 @@ export class CreditLinesService {
             return false
         }
 
-        await tx.creditMovement.create({
-            data: {
-                ...reservation,
-                ...balances,
-                type: CreditMovementType.RESERVE,
-                correlationId: getCorrelationId() ?? '',
-            },
-        })
+        await this.recordMovement(tx, CreditMovementType.RESERVE, { ...change, ...balances })
         return true
+    }
+
+    async release(tx: Prisma.TransactionClient, change: CreditChange): Promise<void> {
+        const { reservedAmount, usedAmount } = await tx.creditLine.update({
+            where: { payerId: change.payerId },
+            data: { reservedAmount: { decrement: change.amount } },
+        })
+        await this.recordMovement(tx, CreditMovementType.RELEASE, {
+            ...change,
+            reservedAfter: reservedAmount,
+            usedAfter: usedAmount,
+        })
+    }
+
+    private async recordMovement(
+        tx: Prisma.TransactionClient,
+        type: CreditMovementType,
+        movement: CreditChange & BalancesAfter,
+    ): Promise<void> {
+        await tx.creditMovement.create({
+            data: { ...movement, type, correlationId: getCorrelationId() ?? '' },
+        })
     }
 }

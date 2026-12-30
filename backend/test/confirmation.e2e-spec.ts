@@ -1,57 +1,18 @@
 import { randomUUID } from 'node:crypto'
-import { EventEmitter, once } from 'node:events'
 import { NestExpressApplication } from '@nestjs/platform-express'
 import { PrismaClient } from '@prisma/client'
-import request, { Response } from 'supertest'
 import { seedDatabase } from '../prisma/seed-database'
 import { ClockService } from '../src/common/clock/clock.service'
 import { CreditLinesService } from '../src/credit-lines/credit-lines.service'
+import { NegotiationsClient } from './setup/negotiations-client'
+import { pauseNextCreditChange } from './setup/paused-credit-change'
 import { createTestApplication } from './setup/test-application'
-import { cleanTestDatabase } from './setup/test-database'
-import { signTokenWithClaims } from './setup/test-tokens'
-
-interface SentRequest {
-    supplierId?: string
-    key?: string
-    correlationId?: string
-}
-
-interface QuoteBody {
-    id: string
-    expiresAt: string
-}
+import { cleanTestDatabase, waitForBlockedTransaction } from './setup/test-database'
 
 describe('POST /api/negotiations/:id/confirm', () => {
     const prisma = new PrismaClient()
     let app: NestExpressApplication
-    let userIds: Map<string | null, string>
-
-    const send = (
-        path: string,
-        body: object,
-        { supplierId = 'S-001', key = randomUUID(), correlationId = randomUUID() }: SentRequest,
-    ): Promise<Response> => {
-        const token = signTokenWithClaims(
-            { role: 'SUPPLIER', supplierId },
-            { subject: userIds.get(supplierId) },
-        )
-        return Promise.resolve(
-            request(app.getHttpServer())
-                .post(`/api/negotiations${path}`)
-                .set('Authorization', `Bearer ${token}`)
-                .set('Idempotency-Key', key)
-                .set('x-correlation-id', correlationId)
-                .send(body),
-        )
-    }
-
-    const quote = async (invoiceIds: string[], supplierId = 'S-001'): Promise<QuoteBody> => {
-        const response = await send('', { invoiceIds }, { supplierId })
-        return response.body as QuoteBody
-    }
-
-    const confirm = (id: string, options: SentRequest = {}): Promise<Response> =>
-        send(`/${id}/confirm`, {}, options)
+    let client: NegotiationsClient
 
     const readReservations = async (): Promise<object> => {
         const [creditLine, movements, invoices, confirmed] = await Promise.all([
@@ -71,15 +32,6 @@ describe('POST /api/negotiations/:id/confirm', () => {
         }
     }
 
-    const waitForBlockedTransaction = async (): Promise<void> => {
-        let blockedLocks = 0
-        while (blockedLocks === 0) {
-            const [result] = await prisma.$queryRaw<{ count: number }[]>`
-                SELECT count(*)::int AS count FROM pg_locks WHERE NOT granted`
-            blockedLocks = result?.count ?? 0
-        }
-    }
-
     const NOTHING_RESERVED = { reserved: '0.00', movements: 0, invoices: [], confirmed: 0 }
 
     beforeAll(async () => {
@@ -89,8 +41,7 @@ describe('POST /api/negotiations/:id/confirm', () => {
     beforeEach(async () => {
         await cleanTestDatabase(prisma)
         await seedDatabase(prisma, randomUUID())
-        const users = await prisma.userAccount.findMany()
-        userIds = new Map(users.map(user => [user.supplierId, user.id]))
+        client = await NegotiationsClient.create(app, prisma)
     })
 
     afterEach(() => jest.restoreAllMocks())
@@ -101,11 +52,13 @@ describe('POST /api/negotiations/:id/confirm', () => {
     })
 
     it('confirm_whenRepeatedInSequenceOrInParallel_reservesOnce', async () => {
-        const { id } = await quote(['INV-001', 'INV-002'])
+        const { id } = await client.quote(['INV-001', 'INV-002'])
         const key = randomUUID()
 
-        const parallel = await Promise.all(Array.from({ length: 20 }, () => confirm(id, { key })))
-        const later = [await confirm(id, { key }), await confirm(id, { key })]
+        const parallel = await Promise.all(
+            Array.from({ length: 20 }, () => client.confirm(id, { key })),
+        )
+        const later = [await client.confirm(id, { key }), await client.confirm(id, { key })]
 
         const responses = [...parallel, ...later]
         expect(new Set(responses.map(response => response.status))).toEqual(new Set([202]))
@@ -120,10 +73,10 @@ describe('POST /api/negotiations/:id/confirm', () => {
     })
 
     it('confirm_whenItSucceeds_recordsWhoWhenAndCorrelation', async () => {
-        const { id } = await quote(['INV-001'])
+        const { id } = await client.quote(['INV-001'])
         const correlationId = randomUUID()
 
-        await confirm(id, { correlationId })
+        await client.confirm(id, { correlationId })
 
         const event = await prisma.negotiationEvent.findFirstOrThrow({
             where: { negotiationId: id, toStatus: 'CONFIRMED' },
@@ -131,7 +84,7 @@ describe('POST /api/negotiations/:id/confirm', () => {
         const movement = await prisma.creditMovement.findFirstOrThrow()
         const audit = {
             negotiationId: id,
-            actor: userIds.get('S-001'),
+            actor: client.getUserId('S-001'),
             correlationId,
             occurredAt: event.occurredAt,
         }
@@ -146,12 +99,12 @@ describe('POST /api/negotiations/:id/confirm', () => {
     })
 
     it('confirm_whenTwoSuppliersExceedTheLimit_confirmsOnlyOne', async () => {
-        const first = await quote(['INV-012'])
-        const second = await quote(['INV-011'], 'S-002')
+        const first = await client.quote(['INV-012'])
+        const second = await client.quote(['INV-011'], { supplierId: 'S-002' })
 
         const responses = await Promise.all([
-            confirm(first.id),
-            confirm(second.id, { supplierId: 'S-002' }),
+            client.confirm(first.id),
+            client.confirm(second.id, { supplierId: 'S-002' }),
         ])
 
         const winner = responses[0].status === 202 ? 'INV-012' : 'INV-011'
@@ -167,10 +120,10 @@ describe('POST /api/negotiations/:id/confirm', () => {
     })
 
     it('confirm_whenQuoteJustExpired_isRejectedWithoutEffects', async () => {
-        const { id, expiresAt } = await quote(['INV-001'])
+        const { id, expiresAt } = await client.quote(['INV-001'])
         jest.spyOn(app.get(ClockService), 'now').mockReturnValue(new Date(expiresAt))
 
-        const response = await confirm(id)
+        const response = await client.confirm(id)
 
         expect(response.status).toBe(409)
         expect(response.body).toMatchObject({ code: 'QUOTE_EXPIRED' })
@@ -178,9 +131,9 @@ describe('POST /api/negotiations/:id/confirm', () => {
     })
 
     it('confirm_whenTwoKeysCompeteForTheSameQuote_reservesOnce', async () => {
-        const { id } = await quote(['INV-001'])
+        const { id } = await client.quote(['INV-001'])
 
-        const responses = await Promise.all([confirm(id), confirm(id)])
+        const responses = await Promise.all([client.confirm(id), client.confirm(id)])
 
         const rejected = responses.find(response => response.status !== 202)
         expect(responses.map(response => response.status).sort()).toEqual([202, 409])
@@ -194,24 +147,15 @@ describe('POST /api/negotiations/:id/confirm', () => {
     })
 
     it('confirm_whenItWaitsForAnInvoiceTakenByAnotherQuote_explainsTheInvoice', async () => {
-        const first = await quote(['INV-001', 'INV-002'])
-        const second = await quote(['INV-002', 'INV-003'])
-        const progress = new EventEmitter()
-        const reserved = once(progress, 'reserved')
-        const creditLinesService = app.get(CreditLinesService)
-        const reserve = creditLinesService.reserve.bind(creditLinesService)
-        jest.spyOn(creditLinesService, 'reserve').mockImplementationOnce(async (tx, input) => {
-            const hasCredit = await reserve(tx, input)
-            progress.emit('reserved')
-            await once(progress, 'released')
-            return hasCredit
-        })
+        const first = await client.quote(['INV-001', 'INV-002'])
+        const second = await client.quote(['INV-002', 'INV-003'])
+        const reservation = pauseNextCreditChange(app, 'reserve')
 
-        const pendingWinner = confirm(first.id)
-        await reserved
-        const pendingLoser = confirm(second.id)
-        await waitForBlockedTransaction()
-        progress.emit('released')
+        const pendingWinner = client.confirm(first.id)
+        await reservation.applied
+        const pendingLoser = client.confirm(second.id)
+        await waitForBlockedTransaction(prisma)
+        reservation.resume()
         const [winner, loser] = await Promise.all([pendingWinner, pendingLoser])
 
         expect([winner.status, loser.status]).toEqual([202, 422])
@@ -228,7 +172,7 @@ describe('POST /api/negotiations/:id/confirm', () => {
     })
 
     it('confirm_whenItFailsAfterReservingCredit_leavesNothingAndCanBeRetried', async () => {
-        const { id } = await quote(['INV-001'])
+        const { id } = await client.quote(['INV-001'])
         const key = randomUUID()
         const creditLinesService = app.get(CreditLinesService)
         const reserve = creditLinesService.reserve.bind(creditLinesService)
@@ -237,12 +181,12 @@ describe('POST /api/negotiations/:id/confirm', () => {
             throw new Error('probe failure')
         })
 
-        const failed = await confirm(id, { key })
+        const failed = await client.confirm(id, { key })
         const reservedAfterFailure = await readReservations()
         const keysAfterFailure = await prisma.idempotencyRecord.count({
             where: { idempotencyKey: key },
         })
-        const retried = await confirm(id, { key })
+        const retried = await client.confirm(id, { key })
 
         expect(failed.status).toBe(500)
         expect(reservedAfterFailure).toEqual(NOTHING_RESERVED)
@@ -251,10 +195,10 @@ describe('POST /api/negotiations/:id/confirm', () => {
     })
 
     it('confirm_whenRatesChangedAfterQuoting_keepsTheQuotedValues', async () => {
-        const { id } = await quote(['INV-001'])
+        const { id } = await client.quote(['INV-001'])
         await prisma.rateTier.updateMany({ data: { annualRate: '9.0000' } })
 
-        const response = await confirm(id)
+        const response = await client.confirm(id)
 
         const negotiation = await prisma.negotiation.findUniqueOrThrow({
             where: { id },
@@ -266,9 +210,12 @@ describe('POST /api/negotiations/:id/confirm', () => {
     })
 
     it('confirm_whenNegotiationIsForeignOrMissing_answersTheSame', async () => {
-        const { id } = await quote(['INV-010'], 'S-002')
+        const { id } = await client.quote(['INV-010'], { supplierId: 'S-002' })
 
-        const [foreign, missing] = await Promise.all([confirm(id), confirm(randomUUID())])
+        const [foreign, missing] = await Promise.all([
+            client.confirm(id),
+            client.confirm(randomUUID()),
+        ])
 
         const requestFields = { correlationId: '', timestamp: '', path: '' }
         expect([foreign.status, missing.status]).toEqual([404, 404])

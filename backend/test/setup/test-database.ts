@@ -23,3 +23,12 @@ export const cleanTestDatabase = async (prisma: PrismaClient): Promise<void> => 
         await tx.$executeRaw`ALTER TABLE negotiation_event ENABLE TRIGGER negotiation_event_reject_truncate`
     })
 }
+
+export const waitForBlockedTransaction = async (prisma: PrismaClient): Promise<void> => {
+    let blockedLocks = 0
+    while (blockedLocks === 0) {
+        const [result] = await prisma.$queryRaw<{ count: number }[]>`
+            SELECT count(*)::int AS count FROM pg_locks WHERE NOT granted`
+        blockedLocks = result?.count ?? 0
+    }
+}

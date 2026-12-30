@@ -1,11 +1,10 @@
 import { HttpStatus, Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
-import { PrismaService } from '../../prisma/prisma.service'
+import { PrismaService, TRANSACTION_LIMITS } from '../../prisma/prisma.service'
 import { DomainError } from '../errors/domain-error'
 import { ERROR_CATALOG } from '../errors/error-catalog'
 import { IdempotentRequest } from './idempotent.decorator'
 
-const TRANSACTION_LIMITS = { maxWait: 2_000, timeout: 5_000 }
 const RECORD_LIFETIME_MILLISECONDS = 24 * 60 * 60 * 1000
 const LOCK_TIMEOUT_CODE = '55P03'
 const STORED_REJECTION_STATUSES: readonly number[] = [

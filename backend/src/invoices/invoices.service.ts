@@ -1,17 +1,18 @@
 import { Injectable } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 import { ClockService } from '../common/clock/clock.service'
+import { PageQuery } from '../common/http/page-query.dto'
 import {
     CalendarDate,
     calculateTermDays,
     getValueDate,
     toBusinessDate,
+    toCalendarDate,
 } from '../pricing/business-date'
 import { InvoicePricing } from '../pricing/invoice-pricing'
 import { RateTier } from '../pricing/rate-tier'
 import { PrismaService } from '../prisma/prisma.service'
 import { InvoicePage } from './dto/invoice-page.dto'
-import { ListInvoicesQuery } from './dto/list-invoices-query.dto'
 import {
     EligibilityInput,
     getIneligibilityReason,
@@ -69,8 +70,6 @@ interface EvaluationTerms {
     rateTiers: readonly RateTier[]
 }
 
-const toCalendarDate = (date: Date): CalendarDate => date.toISOString().slice(0, 10)
-
 const toEligibilityInput = (
     { status, amount, dueDate, negotiations }: SelectedInvoice,
     valueDate: CalendarDate,
@@ -88,10 +87,7 @@ export class InvoicesService {
         private readonly clock: ClockService,
     ) {}
 
-    async listInvoices(
-        supplierId: string,
-        { page, pageSize }: ListInvoicesQuery,
-    ): Promise<InvoicePage> {
+    async listInvoices(supplierId: string, { page, pageSize }: PageQuery): Promise<InvoicePage> {
         const [valueDate, rateTiers, total, invoices] = await Promise.all([
             this.findValueDate(this.prisma, this.clock.now()),
             this.prisma.rateTier.findMany(),
@@ -142,9 +138,7 @@ export class InvoicesService {
         { supplierId, valueDate, invoices }: QuotedBatch,
     ): Promise<EvaluatedInvoice[]> {
         const invoiceIds = invoices.map(invoice => invoice.invoiceId)
-        await tx.$queryRaw`
-            SELECT id FROM invoice WHERE id IN (${Prisma.join(invoiceIds)})
-            ORDER BY id FOR NO KEY UPDATE`
+        await this.lockInvoices(tx, invoiceIds)
         return this.evaluateInvoices(tx, invoiceIds, {
             supplierId,
             valueDate: toCalendarDate(valueDate),
@@ -154,6 +148,12 @@ export class InvoicesService {
                 annualRate,
             })),
         })
+    }
+
+    async lockInvoices(tx: Prisma.TransactionClient, invoiceIds: readonly string[]): Promise<void> {
+        await tx.$queryRaw`
+            SELECT id FROM invoice WHERE id IN (${Prisma.join(invoiceIds)})
+            ORDER BY id FOR NO KEY UPDATE`
     }
 
     private async evaluateInvoices(

@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, HttpStatus, Param, Post } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common'
 import {
     ApiAcceptedResponse,
     ApiBadRequestResponse,
@@ -7,6 +7,7 @@ import {
     ApiForbiddenResponse,
     ApiHeader,
     ApiNotFoundResponse,
+    ApiOkResponse,
     ApiOperation,
     ApiTags,
     ApiUnauthorizedResponse,
@@ -16,18 +17,25 @@ import type { SupplierUser } from '../auth/authenticated-user'
 import { CurrentUser } from '../auth/current-user.decorator'
 import { Roles } from '../auth/roles.decorator'
 import { ErrorResponse } from '../common/errors/error-response.dto'
+import { PageQuery } from '../common/http/page-query.dto'
 import type { IdempotentRequest } from '../common/idempotency/idempotent.decorator'
 import { Idempotent } from '../common/idempotency/idempotent.decorator'
-import { ConfirmedNegotiation } from './dto/confirmed-negotiation.dto'
 import { CreateQuoteRequest } from './dto/create-quote.dto'
+import { NegotiationDetail } from './dto/negotiation-detail.dto'
+import { NegotiationPage } from './dto/negotiation-page.dto'
 import { NegotiationParams } from './dto/negotiation-params.dto'
+import { NegotiationStatusResponse } from './dto/negotiation-status.dto'
 import { QuoteResponse } from './dto/quote-response.dto'
+import { NegotiationQueriesService } from './negotiation-queries.service'
 import { NegotiationsService } from './negotiations.service'
 
 @ApiTags('negotiations')
 @Controller('negotiations')
 export class NegotiationsController {
-    constructor(private readonly negotiationsService: NegotiationsService) {}
+    constructor(
+        private readonly negotiationsService: NegotiationsService,
+        private readonly negotiationQueriesService: NegotiationQueriesService,
+    ) {}
 
     @Post()
     @Roles('SUPPLIER')
@@ -58,7 +66,7 @@ export class NegotiationsController {
     @HttpCode(HttpStatus.ACCEPTED)
     @ApiOperation({ summary: 'Confirm a quote and reserve its credit and invoices' })
     @ApiHeader({ name: 'Idempotency-Key', required: true, schema: { format: 'uuid' } })
-    @ApiAcceptedResponse({ type: ConfirmedNegotiation })
+    @ApiAcceptedResponse({ type: NegotiationStatusResponse })
     @ApiBadRequestResponse({
         type: ErrorResponse,
         description: 'VALIDATION_FAILED or IDEMPOTENCY_KEY_REQUIRED',
@@ -79,7 +87,62 @@ export class NegotiationsController {
         @CurrentUser() supplier: SupplierUser,
         @Idempotent() request: IdempotentRequest,
         @Param() { id }: NegotiationParams,
-    ): Promise<ConfirmedNegotiation> {
+    ): Promise<NegotiationStatusResponse> {
         return this.negotiationsService.confirmQuote(supplier, request, id)
+    }
+
+    @Post(':id/cancel')
+    @Roles('SUPPLIER')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({ summary: 'Cancel a confirmed negotiation and release what it reserved' })
+    @ApiHeader({ name: 'Idempotency-Key', required: true, schema: { format: 'uuid' } })
+    @ApiOkResponse({ type: NegotiationStatusResponse })
+    @ApiBadRequestResponse({
+        type: ErrorResponse,
+        description: 'VALIDATION_FAILED or IDEMPOTENCY_KEY_REQUIRED',
+    })
+    @ApiUnauthorizedResponse({ type: ErrorResponse, description: 'UNAUTHENTICATED' })
+    @ApiForbiddenResponse({ type: ErrorResponse, description: 'FORBIDDEN' })
+    @ApiNotFoundResponse({ type: ErrorResponse, description: 'NEGOTIATION_NOT_FOUND' })
+    @ApiConflictResponse({
+        type: ErrorResponse,
+        description: 'NEGOTIATION_NOT_CANCELLABLE or REQUEST_IN_PROGRESS',
+    })
+    @ApiUnprocessableEntityResponse({ type: ErrorResponse, description: 'IDEMPOTENCY_KEY_REUSED' })
+    cancelNegotiation(
+        @CurrentUser() supplier: SupplierUser,
+        @Idempotent() request: IdempotentRequest,
+        @Param() { id }: NegotiationParams,
+    ): Promise<NegotiationStatusResponse> {
+        return this.negotiationsService.cancelNegotiation(supplier, request, id)
+    }
+
+    @Get()
+    @Roles('SUPPLIER')
+    @ApiOperation({ summary: 'List the negotiations of the supplier, newest first' })
+    @ApiOkResponse({ type: NegotiationPage })
+    @ApiBadRequestResponse({ type: ErrorResponse, description: 'VALIDATION_FAILED' })
+    @ApiUnauthorizedResponse({ type: ErrorResponse, description: 'UNAUTHENTICATED' })
+    @ApiForbiddenResponse({ type: ErrorResponse, description: 'FORBIDDEN' })
+    listNegotiations(
+        @CurrentUser() { supplierId }: SupplierUser,
+        @Query() query: PageQuery,
+    ): Promise<NegotiationPage> {
+        return this.negotiationQueriesService.listNegotiations(supplierId, query)
+    }
+
+    @Get(':id')
+    @Roles('SUPPLIER')
+    @ApiOperation({ summary: 'Get a negotiation with its invoices and timeline' })
+    @ApiOkResponse({ type: NegotiationDetail })
+    @ApiBadRequestResponse({ type: ErrorResponse, description: 'VALIDATION_FAILED' })
+    @ApiUnauthorizedResponse({ type: ErrorResponse, description: 'UNAUTHENTICATED' })
+    @ApiForbiddenResponse({ type: ErrorResponse, description: 'FORBIDDEN' })
+    @ApiNotFoundResponse({ type: ErrorResponse, description: 'NEGOTIATION_NOT_FOUND' })
+    getNegotiation(
+        @CurrentUser() { supplierId }: SupplierUser,
+        @Param() { id }: NegotiationParams,
+    ): Promise<NegotiationDetail> {
+        return this.negotiationQueriesService.getNegotiation(supplierId, id)
     }
 }

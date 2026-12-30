@@ -19,12 +19,14 @@ const businessDateFormat = new Intl.DateTimeFormat('en-US', {
 const toUtcMidnight = (date: CalendarDate): Date => new Date(`${date}T00:00:00.000Z`)
 
 const getNextCalendarDate = (date: CalendarDate): CalendarDate =>
-    new Date(toUtcMidnight(date).getTime() + MILLISECONDS_PER_DAY).toISOString().slice(0, 10)
+    toCalendarDate(new Date(toUtcMidnight(date).getTime() + MILLISECONDS_PER_DAY))
 
 const isBusinessDay = (date: CalendarDate, holidays: readonly CalendarDate[]): boolean => {
     const weekday = toUtcMidnight(date).getUTCDay()
     return weekday !== SATURDAY && weekday !== SUNDAY && !holidays.includes(date)
 }
+
+export const toCalendarDate = (date: Date): CalendarDate => date.toISOString().slice(0, 10)
 
 export const toBusinessDate = (instant: Date): CalendarDate => {
     const parts = businessDateFormat.formatToParts(instant)
