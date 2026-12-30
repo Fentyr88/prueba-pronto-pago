@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 13.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento, el pago con sus reintentos, las acciones del operador y la base del frontend, con ingreso, facturas y cupo (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 14.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia, la cotización, la confirmación, la consulta, la cancelación, el vencimiento, el pago con sus reintentos, las acciones del operador y el frontend con ingreso, facturas, cupo, cotización y confirmación (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -164,9 +164,9 @@ El operador usa las mismas consultas que el proveedor, sin el filtro por proveed
 | Reintentar y cerrar a la vez | Los dos bloquean el mensaje y la negociación. El segundo ve el estado que dejó el primero |
 | Correlación | El mensaje toma la del reintento, así los eventos y logs del ciclo nuevo llevan a esa solicitud |
 
-### Frontend (base implementada)
+### Frontend (implementado en parte)
 
-Angular 21 con signals. Una pantalla usa un servicio, y el servicio llama a la API; los componentes solo muestran datos. Por ahora tiene el ingreso, las facturas con el cupo y un aviso para el operador.
+Angular 21 con signals. Una pantalla usa un servicio, y el servicio llama a la API; los componentes solo muestran datos. Por ahora tiene el ingreso, las facturas con el cupo, la cotización con su confirmación y un aviso para el operador.
 
 | Tema | Cómo se resuelve |
 |---|---|
@@ -178,7 +178,19 @@ Angular 21 con signals. Una pantalla usa un servicio, y el servicio llama a la A
 | Validación | El correo y la contraseña usan los mismos patrones del backend. Una prueba falla si dejan de ser iguales |
 | Inyección de código | La compilación incluye una CSP que solo ejecuta los scripts propios. El servidor de desarrollo de Angular la desactiva, también con `pnpm start` |
 
-_Pendiente: cotizar, confirmar y negociaciones en el frontend._
+**Confirmación sin doble envío.** El navegador ayuda, pero la garantía es de la API: la clave, el estado y el cupo se comprueban en la base.
+
+| Tema | Cómo se resuelve |
+|---|---|
+| Doble clic | Mientras hay una confirmación en curso, las demás se ignoran |
+| Clave | Se guarda en `sessionStorage` antes de enviar. Un reintento usa la misma |
+| Respuesta definitiva | Confirmada o rechazada: se borra la clave, y un intento nuevo usa otra |
+| Sin respuesta, 500, 503, 429 o en proceso | Se conserva la clave y se ofrece consultar el estado o reintentar |
+| Recarga | Encuentra la clave guardada y muestra el resultado como desconocido |
+| Tiempo restante | La pantalla siempre consulta la negociación. Repetir una cotización devuelve su respuesta original, con un tiempo que ya no es el actual |
+| Cambio de usuario | Cerrar sesión borra la operación. Tras un token vencido, solo la recupera el mismo usuario |
+
+_Pendiente: lista, detalle, línea de tiempo y cancelación en el frontend._
 
 ## 2. Decisiones
 

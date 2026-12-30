@@ -835,6 +835,72 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 14. Cotización y confirmación segura (2026-12-30)
+
+### Ver el desglose y confirmar una sola vez, aunque falle la red o se recargue la página
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 14 de workflow.md. Antes de planear, lee frontend-angular.md, business-rules.md, secciones 3, 4, 7, 10 y 11, y docs/openapi.json, y sigue sus reglas.
+
+  - El proveedor cotiza las facturas seleccionadas, ve el desglose (RF-F3) y confirma sin riesgo de doble envío (RF-F4).
+  - Usa la sesión, los errores y los componentes que ya existen.
+  - No adelantes la lista, el detalle, la línea de tiempo ni la cancelación: llegan en la fase 15. Después de confirmar, muestra solo el resultado.
+  - No cambies el backend. Si algo lo exige, detente y avísame.
+  - Incluye en el plan una tabla con cada respuesta al confirmar, qué ve el usuario y si la clave se conserva o se borra.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - La cotización muestre por factura el valor, el plazo, la tasa, el descuento, la comisión y el neto, y además los totales y la fecha valor, tal como los entrega el backend.
+  - El tiempo restante parta de remainingSeconds, sin comparar con el reloj del navegador. Al llegar a cero, no se pueda confirmar y se ofrezca cotizar otra vez.
+  - Se pueda cotizar de 1 a 50 facturas, con un aviso claro al pasar el límite.
+  - Si el lote se rechaza, cada factura muestre su motivo en español, también cuando hay más de un pagador.
+  - La clave se guarde antes de enviar, y un doble clic envíe una sola solicitud.
+  - Al recargar durante la confirmación, o si falla la red, se muestre "resultado desconocido", con las opciones de consultar el estado o reintentar con la misma clave.
+  - Reintentar una confirmación que sí llegó muestre el resultado, sin una segunda reserva.
+  - Tras repetir una cotización con la misma clave, el tiempo restante sea el actual y no el original.
+  - Un 429, un 503 o REQUEST_IN_PROGRESS conserven la clave. Un rechazo de negocio la termine, y un intento nuevo use otra.
+  - Cupo insuficiente y cotización vencida muestren mensajes distintos, y el cupo se actualice después de confirmar.
+  - Al cerrar sesión no quede ninguna operación pendiente que otro usuario pueda ver en la misma pestaña.
+  - Todo funcione en celular, solo con teclado, y los cambios se anuncien con aria-live.
+  - Las pruebas del doble clic, la recarga y la falla de red dejen de pasar si se quita la protección que comprueban.
+
+  Al final agrega la fase 14 en AI_USAGE.md, con el formato de la fase 13 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** que el proveedor vea cuánto recibe y confirme sin riesgo de hacerlo dos veces (RF-F3 y RF-F4), sin cambiar el backend. La IA partió de la base de la fase 13, del contrato en OpenAPI y de un plan que aprobé con un ajuste.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Cotización | Botón para 1 a 50 facturas, desglose por factura, totales, tiempo restante y cupo |
+  | Confirmación | La clave se guarda antes de enviar, un doble clic envía una sola solicitud, y sin respuesta se puede consultar o reintentar con la misma clave |
+  | Rechazos | Un mensaje por cada caso, y el motivo de cada factura en español |
+  | Sesión | Cerrar sesión borra la operación pendiente. Tras un token vencido, solo la recupera el mismo usuario |
+  | Formato | Prettier reconoce las plantillas de Angular; antes las desordenaba |
+  | Documentación | README y ARCHITECTURE |
+  | Pruebas | 7 unitarias y 12 de navegador; varias se repiten por caso, y las de navegador, en escritorio y celular. En total, el frontend tiene 36 y 50 ejecuciones |
+  | Errores puestos a propósito | Se quitaron 6 protecciones, entre ellas las del doble clic, la recarga y la falla de red, y cada vez falló su prueba |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Tiempo en cero con resultado desconocido | Pedí que se pueda seguir consultando o reintentando, y que solo se ofrezca cotizar otra vez cuando se sepa que venció sin confirmarse | La confirmación pudo llegar a tiempo |
+  | Token vencido con una confirmación sin respuesta | Aprobé que se conserve solo para el mismo usuario | Si se borrara, no sabría si su confirmación llegó |
+  | Prueba contra mi API real | La autoricé solo con INV-004, y pedí aviso antes de empezarla | Escribe en mi base de datos |
+
+- **Cómo lo verifiqué:**
+  - Coticé INV-001 e INV-002: los netos son 9.818,75 y 2.469,25, como en el Anexo B.
+  - Hice doble clic en "Confirmar" y quedó una sola negociación.
+  - Confirmé sin conexión: la pantalla mostró "Resultado desconocido", y pude reintentar al volver la red. También recargué la página, y la operación pendiente seguía ahí.
+  - Coticé y confirmé facturas que superaban el cupo disponible, y el mensaje fue claro.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -858,6 +924,8 @@ Registro cronológico de las interacciones relevantes.
 | 11 | Su prueba de una API apagada durante un reintento no revisaba el número de intento: pasaba aunque la cuenta estuviera mal | La IA, al alterar la cuenta a propósito | La prueba comprueba que los intentos sean 1 y 2 |
 | 12 | El plan no mencionaba que un pago aún en camino podría ejecutarse después de la consulta del cierre | Al revisar el plan antes de aprobarlo | Está en los riesgos de ARCHITECTURE.md, con la mejora para producción |
 | 13 | Su prueba del token vencido recargaba la página antes de que terminara el ingreso, y fallaba solo a veces | La IA, al repetir la prueba varias veces | La prueba espera a que carguen las facturas. Se repitió 8 veces sin fallas |
+| 14 | El plan no aclaraba qué pasa si el tiempo llega a cero mientras no se sabe si la confirmación llegó | Yo, al revisar el plan | Se puede consultar o reintentar, con su prueba |
+| 14 | Su prueba con teclado ponía el foco en "Cotizar" antes de que el botón se habilitara, y fallaba solo a veces | La IA, al ejecutar todas las pruebas juntas | La prueba espera a que el botón esté activo. Se repitió 8 veces sin fallas |
 
 
 ## Protección de información

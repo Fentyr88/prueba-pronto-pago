@@ -87,8 +87,9 @@ Requisitos: Node.js 22.20.0, pnpm 12, PostgreSQL 17 en ejecución y [gitleaks](h
 
 ### Qué se puede hacer en el frontend
 
-- **Proveedor:** ver el cupo de su pagador y sus facturas, y seleccionar las elegibles. Las demás muestran el motivo.
-- **Operador:** ingresar. Su lista de negociaciones se agrega en una fase posterior, igual que cotizar y confirmar.
+- **Proveedor:** ver el cupo de su pagador y sus facturas, seleccionar las elegibles, cotizarlas y confirmar. Las no elegibles muestran el motivo. Su lista de negociaciones se agrega en una fase posterior.
+- **Resultado desconocido:** si al confirmar falla la red o se recarga la página, puede consultar el estado o reintentar con la misma clave. Nunca se confirma dos veces.
+- **Operador:** ingresar. Su lista de negociaciones se agrega en una fase posterior.
 - **Sesión:** se conserva al recargar y dura 30 minutos. Cada pestaña tiene la suya.
 
 ## Usuarios de prueba
@@ -272,6 +273,10 @@ Las pruebas e2e del backend usan la base de `DATABASE_URL`, pero en un esquema p
 | 45 | Sesión en el navegador | El token se guarda en `sessionStorage`. Al recargar o cambiar de pantalla, el frontend revisa si ya venció según la duración que dio la API | Conserva la sesión al recargar y se borra al cerrar la pestaña. La API sigue siendo la que rechaza el token |
 | 46 | Selección de facturas | Muestra cuántas hay, sin sumar valores. Se conserva al cambiar de página y se pierde al recargar | El dinero lo calcula el backend, al cotizar |
 | 47 | Reintentos del navegador | Solo las consultas se repiten solas, 2 veces, si falla la red o la API responde 429 o 503 | Repetir una escritura sin control podría duplicarla |
+| 48 | Operación sin respuesta | Su clave se guarda en la pestaña antes de enviarla, y solo se borra con una respuesta definitiva. Mientras una confirmación no se resuelva, la lista de facturas lleva a ella | Una nueva clave podría ocultar que la primera sí llegó |
+| 49 | Operación sin respuesta al terminar la sesión | "Cerrar sesión" la borra. Si el token vence, se conserva solo para el mismo usuario | Otro usuario de la misma pestaña no debe verla, pero quien la envió necesita saber qué pasó |
+| 50 | Tiempo restante en pantalla | Parte de los segundos que envía la API y descuenta el tiempo transcurrido, sin mirar la fecha del equipo. Decide la API | La hora del equipo puede estar mal, y el reloj de negocio puede estar en otra fecha |
+| 51 | Cotización en cero sin saber si se confirmó | Se puede consultar o reintentar. Solo se ofrece cotizar otra vez cuando la consulta muestra que venció sin confirmarse | La confirmación pudo llegar a tiempo |
 
 ## Limitaciones
 
