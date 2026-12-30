@@ -411,6 +411,63 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 7. Cotización (2026-12-30)
+
+### Cotizar un lote de facturas sin reservar nada
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 7 de workflow.md. Antes de planear, lee backend-nestjs.md y business-rules.md, secciones 2, 3, 4 y 7, y sigue sus reglas.
+
+  - Una ruta para cotizar un lote de facturas (RF-02). El cliente envía solo los identificadores.
+  - Usa los cálculos, la elegibilidad y la idempotencia que ya existen.
+  - No adelantes confirmación, cancelación, consultas de negociaciones ni la tarea que vence cotizaciones.
+  - Un lote es de un solo pagador, porque el cupo es del pagador. Si mezcla pagadores se rechaza; anótalo como supuesto en el README.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando:
+  - ES-02: INV-005, INV-010 e INV-013 se rechacen juntas, con un motivo por factura. La de otro proveedor responda igual que una inexistente. No quede ninguna negociación.
+  - ES-04: la misma clave con otras facturas dé error, sin efectos.
+  - INV-001 e INV-002 den exacto: descuento 150.00, comisión 62.50 y neto 12288.00, con el detalle, el plazo y la tasa de cada factura.
+  - Una lista vacía, con más de 50 o con repetidas responda 400.
+  - La cotización quede guardada con sus valores y no reserve cupo ni facturas.
+  - Venza a los 15 minutos o al terminar el día de su fecha valor, lo que ocurra primero. Una de las 23:59 vence a medianoche.
+  - La respuesta incluya los segundos que quedan de vigencia.
+  - Quede registrado quién la creó, cuándo y con qué correlación.
+  - README, OpenAPI y la colección de Postman queden al día, con ES-02 y ES-04.
+
+  Al final agrega la fase 7 en AI_USAGE.md, con el formato de la fase 6 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** que el proveedor conozca el valor exacto que recibiría antes de comprometerse (RF-02, ES-02 y ES-04). La IA partió del cálculo, la elegibilidad y la idempotencia de las fases anteriores, y de un plan que aprobé con un ajuste.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Cotización | `POST /api/negotiations`, con el desglose por factura, los totales y la vigencia |
+  | Rechazos | Un motivo por factura. Agregó `MIXED_PAYERS` para los lotes con varios pagadores |
+  | Registro | La negociación, su detalle y el evento se guardan en una sola transacción |
+  | Documentación | OpenAPI, README y las carpetas de Postman de cotización, ES-02 y ES-04 |
+  | Pruebas | 4 casos unitarios y 10 e2e nuevos. En total, 91 y 107. La colección de Postman pasó con Newman, 36 de 36 comprobaciones |
+  | Error puesto a propósito | Con una sola consulta fuera de la transacción, 20 cotizaciones a la vez dieron 503 y la prueba lo detectó |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | Un solo pagador por lote | Pedí rechazar los lotes que mezclan pagadores | El cupo es del pagador |
+  | Conexión de la evaluación | Pedí que haga todas sus consultas con la conexión de la transacción | Con otra, varias cotizaciones a la vez podrían agotar las conexiones esperándose entre ellas |
+
+- **Cómo lo verifiqué:**
+  - Ejecuté manualmente las pruebas de la fase y revisé su resultado.
+  - Ejecuté la colección de Postman, con la cotización, ES-02 y ES-04, y revisé las respuestas.
+  - Revisé el código de la cotización y sus pruebas.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -423,6 +480,7 @@ Registro cronológico de las interacciones relevantes.
 | 1 | El control de ESLint que configuró la IA detenía los commits con código: se ejecutaba desde la raíz y no encontraba la configuración de `backend/` | Yo, al hacer el primer commit de la fase | ESLint busca la configuración junto a cada archivo |
 | 2 | El plan no aclaraba de dónde tomaban su configuración las pruebas, ni qué variables exigían `db:setup` y `db:reset` | Yo, al revisar el plan | Las pruebas fijan la suya, y la carga de datos exige solo sus dos variables |
 | 4 | La regla de idempotencia que escribió la IA no decía qué hacer con las respuestas 413 y 429, y el plan tampoco | Yo, al revisar el plan | No se guardan con la clave, y se reintenta con la misma |
+| 7 | El plan no aclaraba con qué conexión consultaría la evaluación del lote. Con una distinta a la de la transacción, varias cotizaciones a la vez se bloquearían entre sí | Yo, al revisar el plan | Usa solo la de la transacción, con una prueba de 20 cotizaciones a la vez |
 
 
 ## Protección de información

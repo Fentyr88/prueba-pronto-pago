@@ -675,6 +675,296 @@
                     "response": []
                 }
             ]
+        },
+        {
+            "name": "Cotización",
+            "description": "Ejecute antes la carpeta Ingreso. Supone el reloj en 2026-03-02.",
+            "item": [
+                {
+                    "name": "Cotiza INV-001 e INV-002",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 201', () => pm.response.to.have.status(201))",
+                                    "pm.test('Los totales son exactos', () => pm.expect(pm.response.json()).to.include({ totalAmount: '12500.50', totalDiscount: '150.00', totalFee: '62.50', totalNet: '12288.00' }))",
+                                    "pm.test('Vence en 15 minutos', () => pm.expect(pm.response.json().remainingSeconds).to.eql(900))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"invoiceIds\": [\n    \"INV-001\",\n    \"INV-002\"\n  ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Sin clave de idempotencia",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 400', () => pm.response.to.have.status(400))",
+                                    "pm.test('El código es IDEMPOTENCY_KEY_REQUIRED', () => pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_KEY_REQUIRED'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"invoiceIds\": [\n    \"INV-001\"\n  ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "ES-02",
+            "description": "Lote con una factura de plazo corto, una de otro proveedor y una bloqueada. Se rechaza completo.",
+            "item": [
+                {
+                    "name": "Rechaza el lote con un motivo por factura",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 422', () => pm.response.to.have.status(422))",
+                                    "pm.test('El código es INVOICES_NOT_ELIGIBLE', () => pm.expect(pm.response.json().code).to.eql('INVOICES_NOT_ELIGIBLE'))",
+                                    "const reasons = Object.fromEntries(pm.response.json().details.map(detail => [detail.invoiceId, detail.reason]))",
+                                    "pm.test('Explica cada factura', () => pm.expect(reasons).to.eql({ 'INV-005': 'TERM_TOO_SHORT', 'INV-010': 'INVOICE_NOT_FOUND', 'INV-013': 'INVOICE_BLOCKED' }))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{$guid}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"invoiceIds\": [\n    \"INV-005\",\n    \"INV-010\",\n    \"INV-013\"\n  ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
+            "name": "ES-04",
+            "description": "La misma clave con otro contenido. Ejecute las solicitudes en orden.",
+            "item": [
+                {
+                    "name": "Cotiza con una clave nueva",
+                    "event": [
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.collectionVariables.set('es04Key', pm.variables.replaceIn('{{$guid}}'))"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 201', () => pm.response.to.have.status(201))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{es04Key}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"invoiceIds\": [\n    \"INV-001\"\n  ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Repite la clave con otra factura",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('Responde 422', () => pm.response.to.have.status(422))",
+                                    "pm.test('El código es IDEMPOTENCY_KEY_REUSED', () => pm.expect(pm.response.json().code).to.eql('IDEMPOTENCY_KEY_REUSED'))"
+                                ]
+                            }
+                        }
+                    ],
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{supplier1Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Idempotency-Key",
+                                "value": "{{es04Key}}"
+                            },
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"invoiceIds\": [\n    \"INV-002\"\n  ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{baseUrl}}/negotiations",
+                            "host": ["{{baseUrl}}"],
+                            "path": ["negotiations"]
+                        }
+                    },
+                    "response": []
+                }
+            ]
         }
     ],
     "variable": [

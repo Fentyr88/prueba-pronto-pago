@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado: fase 6.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, y la idempotencia (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
+> **Estado: fase 7.** Están implementados el modelo de datos, la semilla, la base de la API, el ingreso con roles, el cálculo, las consultas de facturas y cupo, la idempotencia y la cotización (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
@@ -19,7 +19,7 @@ PostgreSQL 17 con Prisma. Las reglas críticas están en la base, para que se cu
 
 ### API (base implementada)
 
-Un monolito modular con NestJS. Por ahora publica las rutas de salud, ingreso, facturas y cupo.
+Un monolito modular con NestJS. Por ahora publica las rutas de salud, ingreso, facturas, cupo y cotización.
 
 | Pieza | Qué garantiza |
 |---|---|
@@ -35,7 +35,7 @@ Un monolito modular con NestJS. Por ahora publica las rutas de salud, ingreso, f
 
 ### Cálculo (implementado)
 
-Funciones puras en `backend/src/pricing/`: reciben la fecha, los festivos y la tabla de tasas, y no consultan la base. La lista de facturas ya usa esta cuenta, y la cotización usará la misma.
+Funciones puras en `backend/src/pricing/`: reciben la fecha, los festivos y la tabla de tasas, y no consultan la base. La lista de facturas y la cotización usan la misma cuenta.
 
 | Tema | Cómo se resuelve |
 |---|---|
@@ -46,13 +46,13 @@ Funciones puras en `backend/src/pricing/`: reciben la fecha, los festivos y la t
 
 | Tema | Cómo se resuelve |
 |---|---|
-| Elegibilidad | Función pura en `backend/src/invoices/` que devuelve el primer motivo que aplica. La cotización usará la misma |
+| Elegibilidad | Función pura en `backend/src/invoices/` que devuelve el primer motivo que aplica. La cotización usa la misma |
 | Datos ajenos | El proveedor sale del token y va dentro de cada consulta. Un pagador ajeno responde el mismo 404 que uno inexistente |
 | Disponible | Límite − reservado − utilizado, calculado en el backend con decimal exacto |
 
 ### Idempotencia (implementada)
 
-Un módulo que usarán todas las escrituras de negocio. Aún no hay ninguna publicada: se prueba con rutas que existen solo en las pruebas.
+Un módulo para todas las escrituras de negocio. Por ahora lo usa la cotización.
 
 | Tema | Cómo se resuelve |
 |---|---|
@@ -62,7 +62,17 @@ Un módulo que usarán todas las escrituras de negocio. Aún no hay ninguna publ
 | Rechazos de negocio | Se guardan los 409 y 422. Los demás errores no |
 | Vigencia | 24 horas en hora real. Cada hora se borran las vencidas |
 
-_Pendiente: rutas de negociación, worker, tesorería simulada y frontend._
+### Cotización (implementada)
+
+| Tema | Cómo se resuelve |
+|---|---|
+| Todo o nada | Si una factura falla, se rechaza el lote con un motivo por cada factura con problema y no se guarda la negociación |
+| Valores | Se guardan el plazo, la tasa y los montos de cada factura. Confirmar usará esos valores aunque cambie la tasa |
+| Vigencia | 15 minutos o el fin de la fecha valor en Bogotá, lo primero. No reserva cupo ni facturas |
+| Registro | El evento con usuario, hora y correlación se guarda en la misma transacción |
+| Conexiones | Cada cotización hace todas sus consultas con una sola conexión, la de su transacción. Así muchas a la vez no se bloquean entre sí |
+
+_Pendiente: confirmación, consulta y cancelación de negociaciones, worker, tesorería simulada y frontend._
 
 ## 2. Decisiones
 

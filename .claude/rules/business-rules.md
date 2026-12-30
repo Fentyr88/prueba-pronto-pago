@@ -66,6 +66,7 @@ One reason per invoice: the first that applies, in this order.
 | `AMOUNT_BELOW_MINIMUM` | Below `100.00` |
 | `TERM_TOO_SHORT` / `TERM_TOO_LONG` | Under 10 / over 120 days |
 | `NET_NOT_POSITIVE` | Net is not greater than 0 |
+| `MIXED_PAYERS` | Only when quoting, and only if every invoice is eligible by itself: the batch has more than one payer. Every invoice gets it |
 
 - A `QUOTED` negotiation reserves nothing, so it is not active.
 - An empty list, more than 50 ids, or repeated ids is `400 VALIDATION_FAILED`.
@@ -82,7 +83,8 @@ One reason per invoice: the first that applies, in this order.
   against the stored value date.
 - Confirming an expired quote returns `QUOTE_EXPIRED` and writes nothing. A periodic job moves
   overdue quotes to `EXPIRED`; confirming never waits for it.
-- Responses include `remainingSeconds`. The browser never compares `expiresAt` with its own clock.
+- Responses include `remainingSeconds`. A replay returns the original value; the detail gives the
+  current one. The browser never compares `expiresAt` with its own clock.
 - `ClockService` is the only source of business time. `BUSINESS_CLOCK_START` is **required** and has
   no default: the application does not start without it. With a date and time that includes its time
   zone, the clock starts there and **advances**; with the word `real`, it is real time. It is never

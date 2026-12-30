@@ -267,6 +267,98 @@
                     "credit-lines"
                 ]
             }
+        },
+        "/api/negotiations": {
+            "post": {
+                "operationId": "NegotiationsController_createQuote",
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateQuoteRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/QuoteResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "VALIDATION_FAILED or IDEMPOTENCY_KEY_REQUIRED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHENTICATED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "FORBIDDEN",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "REQUEST_IN_PROGRESS",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "INVOICES_NOT_ELIGIBLE or IDEMPOTENCY_KEY_REUSED",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "summary": "Quote a batch of invoices without reserving anything",
+                "tags": [
+                    "negotiations"
+                ]
+            }
         }
     },
     "info": {
@@ -411,6 +503,7 @@
                             "CONFLICT",
                             "REQUEST_IN_PROGRESS",
                             "PAYLOAD_TOO_LARGE",
+                            "INVOICES_NOT_ELIGIBLE",
                             "IDEMPOTENCY_KEY_REUSED",
                             "TOO_MANY_REQUESTS",
                             "INTERNAL_ERROR",
@@ -579,6 +672,149 @@
                     "reservedAmount",
                     "usedAmount",
                     "availableAmount"
+                ]
+            },
+            "CreateQuoteRequest": {
+                "type": "object",
+                "properties": {
+                    "invoiceIds": {
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "uniqueItems": true,
+                        "example": [
+                            "INV-001",
+                            "INV-002"
+                        ],
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "invoiceIds"
+                ]
+            },
+            "QuotedInvoice": {
+                "type": "object",
+                "properties": {
+                    "invoiceId": {
+                        "type": "string",
+                        "example": "INV-001"
+                    },
+                    "amount": {
+                        "type": "string",
+                        "example": "10000.00"
+                    },
+                    "termDays": {
+                        "type": "integer",
+                        "example": 45
+                    },
+                    "annualRate": {
+                        "type": "string",
+                        "example": "0.1050"
+                    },
+                    "discount": {
+                        "type": "string",
+                        "example": "131.25"
+                    },
+                    "fee": {
+                        "type": "string",
+                        "example": "50.00"
+                    },
+                    "net": {
+                        "type": "string",
+                        "example": "9818.75"
+                    }
+                },
+                "required": [
+                    "invoiceId",
+                    "amount",
+                    "termDays",
+                    "annualRate",
+                    "discount",
+                    "fee",
+                    "net"
+                ]
+            },
+            "QuoteResponse": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "QUOTED",
+                            "CONFIRMED",
+                            "DISBURSING",
+                            "DISBURSED",
+                            "DISBURSEMENT_FAILED",
+                            "CANCELLED",
+                            "CLOSED",
+                            "EXPIRED"
+                        ],
+                        "example": "QUOTED"
+                    },
+                    "payerId": {
+                        "type": "string",
+                        "example": "P-001"
+                    },
+                    "valueDate": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-03-02"
+                    },
+                    "quotedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "remainingSeconds": {
+                        "type": "integer",
+                        "example": 900
+                    },
+                    "totalAmount": {
+                        "type": "string",
+                        "example": "12500.50"
+                    },
+                    "totalDiscount": {
+                        "type": "string",
+                        "example": "150.00"
+                    },
+                    "totalFee": {
+                        "type": "string",
+                        "example": "62.50"
+                    },
+                    "totalNet": {
+                        "type": "string",
+                        "example": "12288.00"
+                    },
+                    "invoices": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/QuotedInvoice"
+                        }
+                    }
+                },
+                "required": [
+                    "id",
+                    "status",
+                    "payerId",
+                    "valueDate",
+                    "quotedAt",
+                    "expiresAt",
+                    "remainingSeconds",
+                    "totalAmount",
+                    "totalDiscount",
+                    "totalFee",
+                    "totalNet",
+                    "invoices"
                 ]
             }
         }

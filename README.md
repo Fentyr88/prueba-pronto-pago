@@ -111,11 +111,23 @@ curl -H "Authorization: Bearer TOKEN" http://localhost:3000/api/credit-lines/P-0
 
 Cada factura indica si es elegible y, si no lo es, un solo motivo en `ineligibilityReason`. El cupo trae límite, reservado, utilizado y disponible. El dinero viaja como texto con dos decimales.
 
+Para cotizar se envían solo los identificadores y una clave nueva, que debe ser un UUID:
+
+```bash
+curl -X POST http://localhost:3000/api/negotiations \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Idempotency-Key: $(node -p 'crypto.randomUUID()')" \
+  -H "Content-Type: application/json" \
+  -d '{"invoiceIds":["INV-001","INV-002"]}'
+```
+
+Responde `201` con el desglose por factura, los totales y la vigencia. Si alguna factura no se puede negociar, responde `422` con un motivo por factura.
+
 La colección [early-payment.postman_collection.json](docs/requests/early-payment.postman_collection.json) se importa en Postman. Su variable `baseUrl` apunta a `http://localhost:3000/api`.
 
 Antes de usar la carpeta de ingreso, cree en Postman la variable **global** `seedUserPassword` con la contraseña de los usuarios de prueba. Cada ingreso guarda su token en otra global: `supplier1Token`, `supplier2Token` u `operatorToken`. Las globales no se exportan con la colección. No guarde como ejemplo la respuesta de un ingreso correcto: el token quedaría en el archivo.
 
-La carpeta `Facturas y cupo` usa esos tokens, así que ejecute antes la de ingreso. Los motivos que comprueba suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
+Las demás carpetas usan esos tokens, así que ejecute antes la de ingreso. Hay una por escenario: `ES-02` y `ES-04`, por ahora. Los resultados que comprueban suponen `BUSINESS_CLOCK_START` en `2026-03-02T10:00:00-05:00`.
 
 ## Pruebas
 
@@ -160,6 +172,8 @@ Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamad
 | 26 | Elegibilidad en la lista | Se calcula al consultar, con la fecha valor de ese momento | El plazo cambia cada día: una factura elegible hoy puede no serlo mañana |
 | 27 | Solicitudes idénticas a la vez | La segunda espera a la primera hasta 2 segundos y recibe la misma respuesta. Si no termina, recibe 409 `REQUEST_IN_PROGRESS` y puede repetir con la misma clave | El enunciado pide distinguir una solicitud idéntica en proceso |
 | 28 | Rechazo repetido | Conserva estado, código, mensaje y detalle. La correlación y la hora son las de cada solicitud | Así se encuentra cada solicitud en los logs |
+| 29 | Lote de un solo pagador | Una cotización que mezcla pagadores se rechaza completa, con el motivo `MIXED_PAYERS` | El cupo es del pagador: un lote con dos necesitaría dos cupos |
+| 30 | Cotización repetida | Con la misma clave devuelve la respuesta original, también los segundos restantes de ese momento | RN-18: misma clave y mismo contenido, misma respuesta |
 
 ## Limitaciones
 
