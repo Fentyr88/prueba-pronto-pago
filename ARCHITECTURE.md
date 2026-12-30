@@ -1,10 +1,23 @@
 # Arquitectura
 
-> **Estado: diseño propuesto (fase 0).** Nada de esto está implementado aún. Cada fase confirma o corrige su parte.
+> **Estado: fase 1.** Están implementados el modelo de datos, sus restricciones y la semilla (sección 1). Lo demás es diseño propuesto; cada fase confirma o corrige su parte.
 
 ## 1. Vista local
 
-_Pendiente. Se completa con lo que esté implementado y corra en la máquina._
+### Persistencia (implementada)
+
+PostgreSQL 17 con Prisma. Las reglas críticas están en la base, para que se cumplan aunque falle el código o haya varias instancias:
+
+| Garantía | Cómo se protege |
+|---|---|
+| El cupo nunca es negativo | `CHECK`: reservado y utilizado no son negativos, y su suma no supera el límite |
+| Una factura no se reserva dos veces | Índice único parcial sobre las reservas sin liberar |
+| Un solo intento de pago abierto por negociación | Índice único parcial sobre los intentos sin resultado |
+| Tesorería no repite un pago | Referencia única |
+| La auditoría no se edita ni se borra | Triggers que rechazan `UPDATE`, `DELETE` y `TRUNCATE` en `credit_movement` y `negotiation_event` |
+| El neto cuadra | `CHECK`: neto = valor − descuento − comisión, y mayor que 0 |
+
+_Pendiente: API, worker, tesorería simulada y frontend._
 
 ## 2. Decisiones
 

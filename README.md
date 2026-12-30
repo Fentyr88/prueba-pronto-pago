@@ -27,7 +27,30 @@ Versión reducida de una plataforma donde un proveedor cobra sus facturas aproba
 
 ## Instalación, configuración y ejecución
 
-Las variables están en [.env.example](.env.example).
+Requisitos: Node.js 22.20.0, pnpm 12, PostgreSQL 17 en ejecución y [gitleaks](https://github.com/gitleaks/gitleaks#installing), que se usa antes de cada commit.
+
+1. Copie [.env.example](.env.example) como `.env` en la raíz y complete los valores:
+
+   | Variable | Contenido |
+   |---|---|
+   | `DATABASE_URL` | `postgresql://USUARIO:CONTRASEÑA@localhost:5432/early_payment?schema=public`. Los caracteres especiales de la contraseña se escriben codificados: `@` es `%40`, `#` es `%23` |
+   | `SEED_USER_PASSWORD` | Contraseña que tendrán los tres usuarios de prueba. La base guarda solo su hash |
+
+2. Instale las dependencias y cargue los datos. `pnpm db:setup` crea la base `early_payment` si no existe:
+
+   ```bash
+   pnpm install
+   pnpm db:setup
+   ```
+
+   Si su usuario de PostgreSQL no tiene permiso para crear bases, pida a un administrador que cree `early_payment` con ese usuario como dueño, por ejemplo en pgAdmin, y repita `pnpm db:setup`.
+
+| Comando | Qué hace |
+|---|---|
+| `pnpm db:setup` | Crea la base si no existe, aplica las migraciones y carga el Anexo A. Repetirlo no duplica ni cambia datos |
+| `pnpm db:reset` | **Borra todo el esquema `public` de la base**, lo crea otra vez y carga el Anexo A |
+
+El backend y el frontend se agregan en fases posteriores.
 
 ## Usuarios de prueba
 
@@ -43,6 +66,14 @@ Las variables están en [.env.example](.env.example).
 
 ## Pruebas
 
+```bash
+pnpm lint
+pnpm build
+pnpm test
+pnpm test:e2e
+```
+
+Las pruebas e2e usan la base de `DATABASE_URL`, pero en un esquema propio llamado `test`, que crean ellas mismas. No tocan los datos de `public`.
 
 ## Supuestos
 
@@ -67,9 +98,11 @@ Las variables están en [.env.example](.env.example).
 | 17 | Intentos de pago | Cuentan las solicitudes de pago, no las consultas. Si el operador reintenta, empieza otro ciclo de hasta 3 con la misma referencia | RN-16 no aclara si consultar cuenta como intento |
 | 18 | Rechazos guardados | Si confirmar falla por falta de cupo, repetir con la misma clave devuelve el mismo rechazo aunque luego se libere cupo. Para intentarlo de nuevo se usa una clave nueva | RN-18: misma clave y mismo contenido, misma respuesta |
 | 19 | Momento del pago | Se envía cuando llega la fecha valor y solo en día hábil, también en los reintentos. Mientras espera sigue `CONFIRMED`, o `DISBURSING` si es un reintento. Consultar a tesorería se puede cualquier día. La fecha valor y el neto no cambian | El descuento se calcula desde la fecha valor: pagar antes daría días sin cobrar. RN-11 pide usar los valores de la cotización |
+| 20 | Usuarios de prueba | Su contraseña se define en `.env` y la semilla guarda solo el hash | Así no queda ninguna credencial en el repositorio |
 
 ## Limitaciones
 
+- La auditoría se protege con triggers. El dueño de las tablas podría desactivarlos; en producción, la aplicación usaría un usuario de base de datos sin ese permiso.
 - La tesorería es simulada y comparte la base de datos local.
 - No hay hora de corte: el día cambia a medianoche de UTC-5. Un banco real suele cerrar los pagos antes.
 - Si un pago falla y sale días después, el proveedor recibe el neto cotizado, sin compensación por la demora. En una operación real lo definiría el contrato.

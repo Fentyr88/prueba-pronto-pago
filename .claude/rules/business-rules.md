@@ -137,7 +137,9 @@ Money is `numeric(14,2)`, rates `numeric(6,4)`, instants `timestamptz`, due and 
 | `disbursement_attempt` | negotiation, cycle, number, outcome, lease expiry. Unique `(negotiation, cycle, number)` and one open attempt per negotiation |
 | `treasury_payment` | owned by the simulator: payment id, reference **unique**, amount, executed at |
 
-- Triggers reject `UPDATE` and `DELETE` on `credit_movement` and `negotiation_event`.
+- Triggers reject `UPDATE`, `DELETE`, and `TRUNCATE` on `credit_movement` and `negotiation_event`,
+  also when `TRUNCATE` arrives by `CASCADE`. Only the test cleanup, and only in the `test` schema, may
+  disable the `TRUNCATE` trigger, inside the transaction that cleans and enables it again.
 - `pnpm db:reset` recreates the local database, applies the migrations, and loads the seed, so every
   scenario starts from Annex A. It never deletes rows, because the audit triggers reject it. It is a
   local command, never an HTTP route.

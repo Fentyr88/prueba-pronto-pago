@@ -94,6 +94,52 @@ Registro cronológico de las interacciones relevantes.
 
 ---
 
+## Fase 1. Workspace, calidad y base de datos (2026-12-29)
+
+### Modelo de datos, migración y semilla
+
+- **Herramienta:** Claude Code, Opus 5.6.
+- **Prompt inicial** (literal):
+
+  ```text
+  Ejecuta solo la fase 1 de workflow.md. Antes de planear, lee backend-nestjs.md.
+
+  - Usa mi PostgreSQL local, base pronto_pago. Nada de Docker: es de la fase 16.
+  - La conexión se lee de un .env que yo creo. En .env.example coloca solo los nombres de las variables, sin valores. No leas ni muestres .env.
+  - El frontend se crea en la fase 13.
+  - Muéstrame un plan corto y espera mi aprobación.
+
+  Termina cuando un comando cargue el Anexo A, db:reset lo restaure, y la base rechace un cupo negativo, una factura reservada dos veces y cambios en la auditoría.
+
+  Al final agrega la fase 1 en AI_USAGE.md, con el formato de la fase 0 y este prompt literal.
+  ```
+
+- **Objetivo y contexto:** dejar una base de datos que proteja por sí misma el cupo, las reservas y la auditoría, y los controles de calidad activos antes de programar la API. La IA partió de las reglas de la fase 0 y de un plan que aprobé después de pedir un cambio.
+
+- **Resultado:**
+
+  | Parte | Qué generó la IA |
+  |---|---|
+  | Workspace | Monorepo pnpm con el paquete `backend/` y versiones exactas |
+  | Calidad | Husky, gitleaks, commitlint, lint-staged, Prettier y ESLint |
+  | Base de datos | 15 tablas. Los CHECK, los índices parciales y los triggers se agregaron con SQL en la migración, porque schema.prisma no los puede expresar |
+  | Datos | Semilla del Anexo A. `pnpm db:setup` la carga y `pnpm db:reset` la restaura |
+  | Pruebas | 2 unitarias y 22 e2e contra PostgreSQL real |
+
+- **Mi decisión:**
+
+  | Tema | Qué decidí | Por qué |
+  |---|---|---|
+  | `TRUNCATE` en la auditoría | Rechacé que el plan lo dejara como limitación. Pedí bloquearlo con un trigger y una prueba que lo demuestre. Solo la limpieza de las pruebas, en el esquema `test`, puede desactivarlo | RN-20 exige que la auditoría no se borre |
+
+- **Cómo lo verifiqué:**
+  - Revisé el plan antes de aprobarlo y autoricé los comandos uno por uno, en modo manual.
+  - Leí `schema.prisma` completo: modelos, enums y relaciones.
+  - Generé el diagrama entidad-relación en pgAdmin y volví a revisar cada tabla: qué guarda y por qué existe.
+  - Ejecuté los comandos de la semilla y comprobé en pgAdmin los esquemas de `early_payment`.
+
+---
+
 ## Errores de la IA
 
 | Fase | Error | Cómo se detectó | Corrección |
@@ -101,11 +147,17 @@ Registro cronológico de las interacciones relevantes.
 | 0 | Dijo que mi equipo solo había tenido Node 22.20.0. No podía ser: Angular 22 no arranca con esa versión, y yo ya lo había usado en otro proyecto | Yo, al preguntarle cómo había funcionado entonces | Revisó el equipo y encontró que antes tuve Node 26, desinstalado por una actualización fallida |
 | 0 | El primer diseño separaba las claves de idempotencia por operación, y repetir una clave en otra operación no daba error | La IA, al contrastarlo con RN-18. Yo ya había leído esa regla y confirmé que la corrección la cumple | La clave es única por usuario en todas las operaciones |
 | 0 | El diseño pagaba poco después de confirmar, aunque la fecha valor fuera posterior. Un sábado se entregaba el dinero ese día, pero el descuento se calculaba desde el martes | Yo, al analizar el caso del sábado: me pregunté por qué se pagaría ese día, si el pago debería depender de la fecha calculada | El pago se envía cuando llega la fecha valor |
+| 1 | Hizo las primeras pruebas en una instancia temporal de PostgreSQL, sin consultarme, aunque pedí usar la mía. Mi `.env` estaba vacío en ese momento, pero debió detenerse y avisarme | Yo, al ver el puerto 55432 en un comando | La detuvo, borró sus archivos y repitió las pruebas en `early_payment` |
+| 1 | El plan dejaba `TRUNCATE` permitido en las tablas de auditoría | Yo, al contrastar el plan con RN-20 | Un trigger lo rechaza, con su prueba |
+| 1 | El control de ESLint que configuró la IA detenía los commits con código: se ejecutaba desde la raíz y no encontraba la configuración de `backend/` | Yo, al hacer el primer commit de la fase | ESLint busca la configuración junto a cada archivo |
 
 ## Protección de información
 
 - Solo se usan los datos ficticios del enunciado.
-- `.env` está en `.gitignore`. La carpeta se revisó con gitleaks, que pasará a ejecutarse antes de cada commit en la fase 1.
+- No pegué contraseñas ni la conexión de la base. `.env` lo creé y lo llené yo, y `.env.example` solo tiene los nombres de las variables.
+- La contraseña de los usuarios de prueba no está en el repositorio: se configura en `.env`, y la base guarda solo su hash.
+- `.env` está en `.gitignore`. Desde la fase 1, gitleaks revisa los cambios antes de cada commit.
+- Pedí a la IA no leer ni mostrar `.env`.
 
 ## Reflexión
 
